@@ -1,12 +1,12 @@
 ---
 gsd_state_version: 1.0
 milestone: v11
-current_phase: 64
-current_phase_name: Employee & E-Code Bulk Seeding from SRs Excel Workbook
+current_phase: 65
+current_phase_name: Live Intelligence Reports, BPS Matrix & Dynamic Sales/Replacement/Advance Calculations
 status: complete
-last_updated: "2026-12-07T14:37:00.000Z"
+last_updated: "2026-12-07T15:23:00.000Z"
 last_activity: 2026-12-07
-last_activity_desc: "Executed & verified Phase 64: Employee & E-Code Bulk Seeding from SRs Excel Workbook"
+last_activity_desc: "Executed & verified Phase 65: Live Intelligence Reports, BPS Matrix & Dynamic Sales/Replacement/Advance Calculations"
 state_head: e3563e770767bf4809c9390f79ec5e411a13ca47
 progress:
   completed_phases: 0
@@ -40,3 +40,4 @@ Last activity: 2026-12-07 — Executed Phase 64 (Waves 1–2) via Gravitas + GSD
 - Phase 62 added: Employee Self-Signup & Admin Approval Workflow (expand `/signup` with full Add New Employee fields + documents, route submissions to pending approval instead of saving active login, and approve/save login via Admin User Management)
 - Phase 63 added: Branch Performance Statement (BPS), Combi-Pack BOM & Stock Reconciliation (integrate `SRs` + `BPS` matrix, Combi-Pack BOM explosion into `inventory`, pricing tiers, PMD/ratios/productivity per head, and item-wise stock reconciliation)
 - Phase 64 added: Employee & E-Code Bulk Seeding from SRs Excel Workbook (parse `SRs ` sheet from `.xlsx` to seed real employee names, E-Codes, hierarchy, and bcrypt-hashed `EMP001` password without fabricated entries)
+- Phase 65 added: Live Intelligence Reports, BPS Matrix & Dynamic Sales/Replacement/Advance Calculations (fix Performance Overview & KPI cards to calculate live DB data, move Branch Performance ahead, wire BPS Matrix / SRs Breakdown / BOM Stock Recon, and reflect new sales, replacements, and advances dynamically)

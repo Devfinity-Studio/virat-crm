@@ -37,8 +37,11 @@ import {
 interface YearlyStat {
   year: number;
   revenue: number;
+  collected?: number;
   orders: number;
+  replacements?: number;
   visits: number;
+  growthPct?: number | null;
 }
 
 const PRESETS = [
@@ -50,6 +53,7 @@ const PRESETS = [
 ] as const;
 
 const SCOPES = [
+  { value: "branch", label: "Branch", icon: BarChart3 },
   { value: "individual", label: "Individual", icon: UserIcon },
   { value: "team", label: "Immediate Team", icon: Users },
   { value: "management", label: "Full Subtree", icon: Layers },
@@ -81,14 +85,14 @@ function ReportsPageContent() {
   const initialUserId = searchParams ? searchParams.get("userId") : null;
 
   const [activeTab, setActiveTab] = useState<"overview" | "predictive" | "bps">(
-    "overview",
+    initialUserId ? "overview" : "bps",
   );
   const [preset, setPreset] = useState<
     "today" | "7d" | "30d" | "quarter" | "year" | "all"
-  >("30d");
+  >(initialUserId ? "30d" : "all");
   const [scope, setScope] = useState<
     "individual" | "team" | "management" | "branch"
-  >("individual");
+  >(initialUserId ? "individual" : "branch");
   const [targetId, setTargetId] = useState<string | null>(initialUserId);
   const [previewTab, setPreviewTab] = useState<"sales" | "location">("sales");
 
@@ -160,6 +164,21 @@ function ReportsPageContent() {
           {/* Tabs switcher */}
           <div className="flex space-x-2 border-b border-gray-100 pb-px">
             <button
+              onClick={() => setActiveTab("bps")}
+              className={cn(
+                "relative flex items-center space-x-2 border-b-2 px-4 pb-4 text-sm font-semibold transition-all",
+                activeTab === "bps"
+                  ? "border-emerald-600 text-emerald-700"
+                  : "border-transparent text-gray-400 hover:text-gray-600",
+              )}
+            >
+              <BarChart3 className="h-4 w-4" />
+              <span>Branch Performance (BPS)</span>
+              <span className="ml-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold tracking-wider text-emerald-700 uppercase">
+                Excel
+              </span>
+            </button>
+            <button
               onClick={() => setActiveTab("overview")}
               className={cn(
                 "relative border-b-2 px-4 pb-4 text-sm font-semibold transition-all",
@@ -183,21 +202,6 @@ function ReportsPageContent() {
               <span>Predictive Forecasting</span>
               <span className="ml-1.5 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold tracking-wider text-blue-600 uppercase">
                 Beta
-              </span>
-            </button>
-            <button
-              onClick={() => setActiveTab("bps")}
-              className={cn(
-                "relative flex items-center space-x-2 border-b-2 px-4 pb-4 text-sm font-semibold transition-all",
-                activeTab === "bps"
-                  ? "border-emerald-600 text-emerald-700"
-                  : "border-transparent text-gray-400 hover:text-gray-600",
-              )}
-            >
-              <BarChart3 className="h-4 w-4" />
-              <span>Branch Performance (BPS)</span>
-              <span className="ml-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold tracking-wider text-emerald-700 uppercase">
-                Excel
               </span>
             </button>
           </div>
@@ -568,30 +572,42 @@ function ReportsPageContent() {
               </div>
 
               {/* Summary Stats */}
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                 <StatCard
                   title="Total Revenue"
-                  value={`â‚¹${reportData?.summary.revenue.toLocaleString() ?? "0"}`}
+                  value={`₹${(reportData?.summary.revenue ?? 0).toLocaleString("en-IN")}`}
                   icon={TrendingUp}
                   color="blue"
                 />
                 <StatCard
+                  title="Collected & Advances"
+                  value={`₹${(reportData?.summary.collected ?? 0).toLocaleString("en-IN")}`}
+                  icon={Wallet}
+                  color="green"
+                />
+                <StatCard
                   title="Pending Balance"
-                  value={`â‚¹${reportData?.summary.balance.toLocaleString() ?? "0"}`}
+                  value={`₹${(reportData?.summary.balance ?? 0).toLocaleString("en-IN")}`}
                   icon={Wallet}
                   color="red"
                 />
                 <StatCard
-                  title="Approved Orders"
+                  title="Sales Orders"
                   value={reportData?.summary.orders ?? 0}
                   icon={CheckCircle2}
                   color="green"
                 />
                 <StatCard
-                  title="Field Visits"
-                  value={reportData?.summary.visits ?? 0}
-                  icon={Clock}
+                  title="Replacements"
+                  value={reportData?.summary.replacements ?? 0}
+                  icon={Layers}
                   color="purple"
+                />
+                <StatCard
+                  title="PMD / Field Visits"
+                  value={`${reportData?.summary.pmd ?? 0} PMD • ${reportData?.summary.visits ?? 0} GPS`}
+                  icon={Clock}
+                  color="blue"
                 />
               </div>
 
@@ -625,7 +641,7 @@ function ReportsPageContent() {
                                   Revenue
                                 </p>
                                 <p className="text-lg font-bold text-gray-900">
-                                  â‚¹{year.revenue.toLocaleString()}
+                                  ₹{year.revenue.toLocaleString("en-IN")}
                                 </p>
                               </div>
                               <div>
@@ -648,8 +664,19 @@ function ReportsPageContent() {
                                 <p className="text-[10px] font-bold tracking-widest text-gray-400 uppercase">
                                   Growth
                                 </p>
-                                <p className="text-lg font-bold text-green-600">
-                                  +--%
+                                <p
+                                  className={cn(
+                                    "text-lg font-bold",
+                                    year.growthPct == null
+                                      ? "text-gray-500"
+                                      : year.growthPct >= 0
+                                        ? "text-green-600"
+                                        : "text-red-600",
+                                  )}
+                                >
+                                  {year.growthPct == null
+                                    ? "Base"
+                                    : `${year.growthPct >= 0 ? "+" : ""}${year.growthPct.toFixed(1)}%`}
                                 </p>
                               </div>
                             </div>

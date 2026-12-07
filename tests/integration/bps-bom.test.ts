@@ -131,6 +131,9 @@ describe("Phase 63: Combi-Pack BOM Explosion & BPS Matrix Engine", () => {
           customerId: "cust-1",
           customerName: "Kisan Farm",
           status: "Approved",
+          advancePaymentAmount: "5000",
+          receivedAmount: "10000",
+          balanceAmount: "9686",
         },
       ],
       saleItems: [
@@ -178,6 +181,8 @@ describe("Phase 63: Combi-Pack BOM Explosion & BPS Matrix Engine", () => {
         [10, 46],
         [11, 20],
       ]),
+      replacements: [{ id: 901, userId: "sr-1", status: "Approved" }],
+      replacementItems: [{ replacementId: 901, productId: 100, quantity: 1 }],
     });
 
     expect(bps.rows).toHaveLength(1);
@@ -209,7 +214,16 @@ describe("Phase 63: Combi-Pack BOM Explosion & BPS Matrix Engine", () => {
       bps.stockReconciliation.map((s) => [s.productId, s]),
     );
     expect(reconById.get(10)?.soldPhysicalQty).toBe(4);
+    expect(reconById.get(10)?.replacedQty).toBe(1);
     expect(reconById.get(10)?.closingStock).toBe(46);
     expect(reconById.get(11)?.soldPhysicalQty).toBe(4);
+    expect(reconById.get(11)?.replacedQty).toBe(1);
+    expect(row.advanceAmount).toBe(5000);
+    expect(row.receivedAmount).toBe(10000);
+    expect(row.pendingBalance).toBe(9686);
+    expect(row.replacementsCount).toBe(1);
+    expect(row.replacedUnits).toBe(1);
+    expect(bps.totals.replacementsCount).toBe(1);
+    expect(bps.totals.advanceAmount).toBe(5000);
   });
 });

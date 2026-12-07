@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { api } from "@/trpc/react";
 import {
   Download,
@@ -23,11 +23,25 @@ export function BpsReportTab() {
   const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
   const [month, setMonth] = useState(defaultMonth);
+  const [hasPickedMonth, setHasPickedMonth] = useState(false);
   const [branchId, setBranchId] = useState<number | undefined>(undefined);
   const [viewMode, setViewMode] = useState<"bps" | "srs" | "stock">("bps");
   const [isExporting, setIsExporting] = useState(false);
 
   const { data: branches = [] } = api.inventory.getBranches.useQuery();
+  const { data: availableMonths = [] } =
+    api.reports.getAvailableBpsMonths.useQuery({ branchId });
+
+  useEffect(() => {
+    if (
+      !hasPickedMonth &&
+      availableMonths.length > 0 &&
+      !availableMonths.includes(month)
+    ) {
+      setMonth(availableMonths[0]!);
+    }
+  }, [availableMonths, hasPickedMonth, month]);
+
   const { data: bps, isLoading } =
     api.reports.getBranchPerformanceStatement.useQuery({
       branchId,
@@ -75,7 +89,10 @@ export function BpsReportTab() {
             <Input
               type="month"
               value={month}
-              onChange={(e) => setMonth(e.target.value)}
+              onChange={(e) => {
+                setHasPickedMonth(true);
+                setMonth(e.target.value);
+              }}
               className="h-8 w-40 border-0 bg-transparent p-0 text-sm font-medium shadow-none focus-visible:ring-0"
             />
           </div>
@@ -118,6 +135,29 @@ export function BpsReportTab() {
         </Button>
       </div>
 
+      {availableMonths.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-semibold text-slate-500">Data Months:</span>
+          {availableMonths.map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => {
+                setHasPickedMonth(true);
+                setMonth(m);
+              }}
+              className={`rounded-full px-3 py-1 font-semibold transition-all ${
+                month === m
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+      )}
+
       {isLoading ? (
         <div className="flex h-64 items-center justify-center rounded-2xl border border-slate-200 bg-white">
           <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
@@ -141,6 +181,13 @@ export function BpsReportTab() {
                 Plants ₹{bps.totals.plantsRevenue.toLocaleString("en-IN")} •
                 Others ₹{bps.totals.othersRevenue.toLocaleString("en-IN")}
               </p>
+              <p className="mt-0.5 text-[11px] font-medium text-emerald-700">
+                Coll/Adv ₹
+                {(
+                  bps.totals.receivedAmount + bps.totals.advanceAmount
+                ).toLocaleString("en-IN")}{" "}
+                • Bal ₹{bps.totals.pendingBalance.toLocaleString("en-IN")}
+              </p>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -152,7 +199,9 @@ export function BpsReportTab() {
                 {bps.totals.totalPoints.toFixed(1)} pts
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                {bps.totals.totalUnits} paid units • {bps.totals.freeUnits} free
+                {bps.totals.totalUnits} paid • {bps.totals.freeUnits} free •{" "}
+                {bps.totals.replacementsCount} repl ({bps.totals.replacedUnits}{" "}
+                u)
               </p>
             </div>
 
@@ -226,6 +275,9 @@ export function BpsReportTab() {
                         Revenue
                       </th>
                       <th className="px-2.5 py-2.5 text-right font-bold">
+                        Repl.
+                      </th>
+                      <th className="px-2.5 py-2.5 text-right font-bold">
                         Cust.
                       </th>
                       <th className="px-2.5 py-2.5 text-right font-bold">D/C</th>
@@ -240,7 +292,7 @@ export function BpsReportTab() {
                     {bps.rows.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={18}
+                          colSpan={19}
                           className="py-10 text-center text-sm text-slate-400"
                         >
                           No branch sales or activity recorded for {bps.month}.
@@ -289,6 +341,9 @@ export function BpsReportTab() {
                           </td>
                           <td className="px-2.5 py-2 text-right font-semibold text-emerald-700">
                             ₹{r.totalRevenue.toLocaleString("en-IN")}
+                          </td>
+                          <td className="px-2.5 py-2 text-right text-amber-700">
+                            {r.replacementsCount}
                           </td>
                           <td className="px-2.5 py-2 text-right">
                             {r.customersCount}
@@ -353,6 +408,9 @@ export function BpsReportTab() {
                           ₹{bps.totals.totalRevenue.toLocaleString("en-IN")}
                         </td>
                         <td className="px-2.5 py-2.5 text-right">
+                          {bps.totals.replacementsCount}
+                        </td>
+                        <td className="px-2.5 py-2.5 text-right">
                           {bps.totals.customersCount}
                         </td>
                         <td className="px-2.5 py-2.5 text-right">
@@ -395,6 +453,7 @@ export function BpsReportTab() {
                       <th className="px-4 py-3 text-right">Free Units</th>
                       <th className="px-4 py-3 text-right">Points</th>
                       <th className="px-4 py-3 text-right">Revenue</th>
+                      <th className="px-4 py-3 text-right">Repl.</th>
                       <th className="px-4 py-3 text-right">Cust.</th>
                     </tr>
                   </thead>
@@ -422,6 +481,9 @@ export function BpsReportTab() {
                         </td>
                         <td className="px-4 py-2.5 text-right font-semibold text-emerald-700">
                           ₹{sr.totalRevenue.toLocaleString("en-IN")}
+                        </td>
+                        <td className="px-4 py-2.5 text-right text-amber-700">
+                          {sr.replacementsCount}
                         </td>
                         <td className="px-4 py-2.5 text-right">
                           {sr.customersCount}
@@ -453,6 +515,9 @@ export function BpsReportTab() {
                       <th className="px-4 py-3 text-right">
                         Sold Physical Qty (w/ BOM)
                       </th>
+                      <th className="px-4 py-3 text-right">
+                        Replaced Qty
+                      </th>
                       <th className="px-4 py-3 text-right">Closing Stock</th>
                     </tr>
                   </thead>
@@ -470,6 +535,9 @@ export function BpsReportTab() {
                         </td>
                         <td className="px-4 py-2.5 text-right font-semibold text-blue-700">
                           {item.soldPhysicalQty}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-semibold text-amber-700">
+                          {item.replacedQty}
                         </td>
                         <td className="px-4 py-2.5 text-right font-semibold">
                           {item.closingStock}
