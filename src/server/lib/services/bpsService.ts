@@ -63,6 +63,11 @@ export interface BpsGroupRow {
   };
   bomQuantities: Record<number, number>;
   closingStockTotal: number;
+  advanceAmount: number;
+  receivedAmount: number;
+  pendingBalance: number;
+  replacementsCount: number;
+  replacedUnits: number;
 }
 
 export interface BpsSrRow {
@@ -84,6 +89,11 @@ export interface BpsSrRow {
   totalRevenue: number;
   totalPoints: number;
   customersCount: number;
+  advanceAmount: number;
+  receivedAmount: number;
+  pendingBalance: number;
+  replacementsCount: number;
+  replacedUnits: number;
 }
 
 export interface BpsStatementData {
@@ -105,6 +115,7 @@ export interface BpsStatementData {
     sku: string;
     unitLabel: string | null;
     soldPhysicalQty: number;
+    replacedQty: number;
     closingStock: number;
   }[];
 }
@@ -145,6 +156,11 @@ export interface ComputeBpsInput {
     customerId: string | null;
     customerName: string | null;
     status: string;
+    registerType?: string;
+    invoiceAmount?: string | number;
+    advancePaymentAmount?: string | number;
+    receivedAmount?: string | number;
+    balanceAmount?: string | number;
   }[];
   saleItems: {
     saleId: number;
@@ -160,6 +176,16 @@ export interface ComputeBpsInput {
   dailyReports: { userId: string; reportDate: Date | string }[];
   customerVisits: { userId: string }[];
   closingStockByProduct: Map<number, number>;
+  replacements?: {
+    id: number;
+    userId: string;
+    status: string;
+  }[];
+  replacementItems?: {
+    replacementId: number;
+    productId: number;
+    quantity: number;
+  }[];
 }
 
 function emptyGroupRow(
@@ -199,6 +225,11 @@ function emptyGroupRow(
     productivityPerHead: { demos: 0, points: 0, revenue: 0, cust: 0 },
     bomQuantities: {},
     closingStockTotal: 0,
+    advanceAmount: 0,
+    receivedAmount: 0,
+    pendingBalance: 0,
+    replacementsCount: 0,
+    replacedUnits: 0,
   };
 }
 
@@ -378,6 +409,11 @@ export function computeBpsMatrix(input: ComputeBpsInput): BpsStatementData {
         totalRevenue: 0,
         totalPoints: 0,
         customersCount: 0,
+        advanceAmount: 0,
+        receivedAmount: 0,
+        pendingBalance: 0,
+        replacementsCount: 0,
+        replacedUnits: 0,
       };
       srRowsMap.set(userId, sr);
       srCustomers.set(userId, new Set<string>());
@@ -390,6 +426,16 @@ export function computeBpsMatrix(input: ComputeBpsInput): BpsStatementData {
       sale.managerId ?? primaryManagerOf.get(sale.userId) ?? "__OFFICE__";
     const row = getOrCreateGroup(groupKey);
     const sr = getOrCreateSr(sale.userId);
+
+    const advAmt = Number(sale.advancePaymentAmount ?? 0) || 0;
+    const recAmt = Number(sale.receivedAmount ?? 0) || 0;
+    const balAmt = Number(sale.balanceAmount ?? 0) || 0;
+    row.advanceAmount += advAmt;
+    row.receivedAmount += recAmt;
+    row.pendingBalance += balAmt;
+    sr.advanceAmount += advAmt;
+    sr.receivedAmount += recAmt;
+    sr.pendingBalance += balAmt;
 
     const custKey =
       sale.customerId ?? sale.customerName?.trim() ?? `sale-${sale.id}`;
@@ -495,6 +541,66 @@ export function computeBpsMatrix(input: ComputeBpsInput): BpsStatementData {
     }
   }
 
+  // Ensure SRs/Groups with dailyReports or customerVisits appear even with 0 sales
+  for (const uid of pmdDaysByUser.keys()) {
+    const groupKey = primaryManagerOf.get(uid) ?? (userById.get(uid)?.role === "Manager" ? uid : "__OFFICE__");
+    getOrCreateGroup(groupKey);
+    getOrCreateSr(uid);
+  }
+  for (const uid of demosByUser.keys()) {
+    const groupKey = primaryManagerOf.get(uid) ?? (userById.get(uid)?.role === "Manager" ? uid : "__OFFICE__");
+    getOrCreateGroup(groupKey);
+    getOrCreateSr(uid);
+  }
+
+  // Incorporate Replacements & Replacement Items (excluding Rejected)
+  const activeReplacements = (input.replacements ?? []).filter(
+    (r) => r.status !== "Rejected",
+  );
+  const repItemsByRepId = new Map<
+    number,
+    { productId: number; quantity: number }[]
+  >();
+  for (const ri of input.replacementItems ?? []) {
+    const list = repItemsByRepId.get(ri.replacementId) ?? [];
+    list.push({ productId: ri.productId, quantity: ri.quantity });
+    repItemsByRepId.set(ri.replacementId, list);
+  }
+  const replacedPhysicalTotals = new Map<number, number>();
+  for (const rep of activeReplacements) {
+    const groupKey =
+      primaryManagerOf.get(rep.userId) ??
+      (userById.get(rep.userId)?.role === "Manager"
+        ? rep.userId
+        : "__OFFICE__");
+    const row = getOrCreateGroup(groupKey);
+    const sr = getOrCreateSr(rep.userId);
+    row.replacementsCount += 1;
+    sr.replacementsCount += 1;
+
+    const rItems = repItemsByRepId.get(rep.id) ?? [];
+    const rawRepItems: { productId: number; quantity: number; productType: string }[] = [];
+    for (const ri of rItems) {
+      row.replacedUnits += ri.quantity;
+      sr.replacedUnits += ri.quantity;
+      const prod = productById.get(ri.productId);
+      if (prod) {
+        rawRepItems.push({
+          productId: prod.id,
+          quantity: ri.quantity,
+          productType: prod.productType,
+        });
+      }
+    }
+    const explodedRep = explodeSaleItemsToPhysicalSkus(rawRepItems, compMap);
+    for (const e of explodedRep) {
+      replacedPhysicalTotals.set(
+        e.productId,
+        (replacedPhysicalTotals.get(e.productId) ?? 0) + e.quantity,
+      );
+    }
+  }
+
   // Finalize group rows + BOM explosion
   const rows: BpsGroupRow[] = [];
   const globalBomTotals = new Map<number, number>();
@@ -567,6 +673,11 @@ export function computeBpsMatrix(input: ComputeBpsInput): BpsStatementData {
     totals.othersRevenue += r.othersRevenue;
     totals.totalPoints += r.totalPoints;
     totals.customersCount += r.customersCount;
+    totals.advanceAmount += r.advanceAmount;
+    totals.receivedAmount += r.receivedAmount;
+    totals.pendingBalance += r.pendingBalance;
+    totals.replacementsCount += r.replacementsCount;
+    totals.replacedUnits += r.replacedUnits;
 
     for (const [pidStr, tiers] of Object.entries(r.plantsByProduct)) {
       const pid = Number(pidStr);
@@ -610,6 +721,7 @@ export function computeBpsMatrix(input: ComputeBpsInput): BpsStatementData {
     sku: sku.sku,
     unitLabel: sku.unitLabel,
     soldPhysicalQty: globalBomTotals.get(sku.id) ?? 0,
+    replacedQty: replacedPhysicalTotals.get(sku.id) ?? 0,
     closingStock: input.closingStockByProduct.get(sku.id) ?? 0,
   }));
 

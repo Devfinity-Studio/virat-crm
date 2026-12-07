@@ -265,11 +265,13 @@ function ReplacementFormContent() {
     }
   };
 
+  const utils = api.useUtils();
   const createReplacement = api.replacements.createReplacement.useMutation({
     onSuccess: (data) => {
       if (data) {
         setSuccess(true);
         setNewReplacementId(data.id);
+        void utils.reports.invalidate();
         toast.success("Replacement created successfully!");
         router.refresh();
       }

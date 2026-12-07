@@ -119,3 +119,15 @@ Plans:
 
 - [x] 64-01-PLAN.md — SRs Excel Employee Parser, Seeder Script & Unit Tests
 - [x] 64-02-PLAN.md — Seed Neon (Dev & Prod) & Add Admin SRs Bulk Import Procedure
+
+### Phase 65: Live Intelligence Reports, BPS Matrix & Dynamic Sales/Replacement/Advance Calculations
+
+**Goal:** Fix the Intelligence Reports tab (`/admin/reports`) so Performance Overview and its KPI cards calculate live metrics from the database (including the seeded `Sep'26` Ahmedabad data) instead of displaying hardcoded/zeroed values, move Branch Performance (BPS) ahead in the tab order, ensure all three views (`BPS Matrix`, `SRs Breakdown`, and `BOM Stock Recon`) calculate and render live data, and guarantee that new sales entries, replacements, and advances dynamically update all report totals and stock reconciliation.
+**Requirements**: INT-REP-01, INT-REP-02, INT-REP-03
+**Depends on:** Phase 64
+**Plans:** 2 plans
+
+Plans:
+
+- [x] 65-01-PLAN.md — Backend Live Intelligence Reports, BPS Matrix & Replacements/Advances Calculations
+- [x] 65-02-PLAN.md — Intelligence Reports Tab Ordering, Live KPI Cards & Dynamic Cache Invalidation

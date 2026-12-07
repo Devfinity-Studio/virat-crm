@@ -116,4 +116,7 @@
 | BPS-04    | 63    | [x]    |
 | EMP-SEED-01 | 64  | [x]    |
 | EMP-SEED-02 | 64  | [x]    |
+| INT-REP-01  | 65  | [x]    |
+| INT-REP-02  | 65  | [x]    |
+| INT-REP-03  | 65  | [x]    |
 

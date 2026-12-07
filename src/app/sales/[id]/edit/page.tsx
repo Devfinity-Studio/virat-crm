@@ -282,11 +282,13 @@ export default function EditSale() {
 
   const [invoiceAmount, setInvoiceAmount] = useState("");
 
+  const utils = api.useUtils();
   const updateSale = api.sales.updateSale.useMutation({
     onSuccess: (data) => {
       if (data) {
         setSuccess(true);
         setNewSaleId(data.id);
+        void utils.reports.invalidate();
         router.refresh();
       }
     },

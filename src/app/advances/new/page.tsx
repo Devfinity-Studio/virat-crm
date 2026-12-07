@@ -201,11 +201,13 @@ export default function NewAdvance() {
     setInvoiceAmount(total > 0 ? total.toFixed(2) : "");
   }, [saleItems]);
 
+  const utils = api.useUtils();
   const createSale = api.sales.createSale.useMutation({
     onSuccess: (data) => {
       if (data) {
         setSuccess(true);
         setNewSaleId(data.id);
+        void utils.reports.invalidate();
         router.refresh();
       }
     },

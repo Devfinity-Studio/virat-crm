@@ -12,13 +12,14 @@ import {
   saleAssignments,
   userManagers,
   replacements,
+  replacementItems,
   products,
   productComponents,
   dailyReports,
   customerVisits,
   inventory,
 } from "@/server/db/schema";
-import { and, gte, lte, eq, sql, inArray, gt, desc } from "drizzle-orm";
+import { and, gte, lte, eq, sql, inArray, gt, desc, or } from "drizzle-orm";
 import { getDateRange } from "@/server/lib/date";
 import { resolveReportTargetUsers } from "@/server/lib/reports";
 import { computeBpsMatrix } from "@/server/lib/services/bpsService";
@@ -108,39 +109,104 @@ export const reportsRouter = createTRPCRouter({
         return {
           sales: [],
           attendance: [],
-          summary: { revenue: 0, balance: 0, orders: 0, visits: 0 },
+          yearlyStats: [],
+          summary: {
+            revenue: 0,
+            collected: 0,
+            advances: 0,
+            balance: 0,
+            orders: 0,
+            replacements: 0,
+            visits: 0,
+            pmd: 0,
+          },
         };
       }
 
-      // 2. Fetch Sales Data
-      const salesData = await ctx.db
+      const effectiveDateExpr = sql`COALESCE(${sales.orderDate}, ${sales.createdAt})`;
+
+      // 2. Fetch Sales Data (matching direct userId OR Employee saleAssignments, deduplicated by sale id)
+      const rawSalesData = await ctx.db
         .select({
+          id: sales.id,
           orderNumber: sales.orderNumber,
           customerName: sales.customerName,
+          registerType: sales.registerType,
           invoiceAmount: sales.invoiceAmount,
+          advancePaymentAmount: sales.advancePaymentAmount,
+          receivedAmount: sales.receivedAmount,
           balanceAmount: sales.balanceAmount,
           status: sales.status,
-          date: sales.createdAt,
+          date: effectiveDateExpr,
           branchName: branches.name,
-          userName: sql<string>`${users.firstName} || ' ' || ${users.lastName}`,
+          userName: sql<string>`COALESCE(${users.firstName} || ' ' || ${users.lastName}, 'Staff')`,
         })
         .from(sales)
         .innerJoin(branches, eq(sales.branchId, branches.id))
-        .innerJoin(
+        .leftJoin(
           saleAssignments,
           and(
             eq(sales.id, saleAssignments.saleId),
             eq(saleAssignments.role, "Employee"),
           ),
         )
-        .innerJoin(users, eq(saleAssignments.userId, users.id))
+        .innerJoin(users, eq(sales.userId, users.id))
         .where(
           and(
-            inArray(saleAssignments.userId, targetUserIds),
-            gte(sales.createdAt, start),
-            lte(sales.createdAt, end),
+            or(
+              inArray(sales.userId, targetUserIds),
+              inArray(saleAssignments.userId, targetUserIds),
+            ),
+            gte(effectiveDateExpr, start),
+            lte(effectiveDateExpr, end),
           ),
         );
+
+      const salesMap = new Map<number, (typeof rawSalesData)[number]>();
+      for (const row of rawSalesData) {
+        if (!salesMap.has(row.id)) {
+          salesMap.set(row.id, row);
+        }
+      }
+      const salesData = Array.from(salesMap.values()).map((r) => ({
+        ...r,
+        date: new Date(r.date as string | Date),
+      }));
+
+      // 2b. Fetch Replacements & PMD Daily Reports
+      const [replacementsData, pmdData] = await Promise.all([
+        ctx.db
+          .select({
+            id: replacements.id,
+            status: replacements.status,
+            createdAt: replacements.createdAt,
+          })
+          .from(replacements)
+          .where(
+            and(
+              inArray(replacements.userId, targetUserIds),
+              gte(replacements.createdAt, start),
+              lte(replacements.createdAt, end),
+            ),
+          ),
+        ctx.db
+          .select({
+            id: dailyReports.id,
+            reportDate: dailyReports.reportDate,
+          })
+          .from(dailyReports)
+          .where(
+            and(
+              inArray(dailyReports.userId, targetUserIds),
+              gte(dailyReports.reportDate, start),
+              lte(dailyReports.reportDate, end),
+            ),
+          ),
+      ]);
+
+      const activeReplacements = replacementsData.filter(
+        (r) => r.status !== "Rejected",
+      );
 
       // 3. Fetch Attendance/Visits
       const attendanceData = await ctx.db
@@ -168,9 +234,12 @@ export const reportsRouter = createTRPCRouter({
       let yearlyStats: {
         year: number;
         revenue: number;
+        collected: number;
         balance: number;
         orders: number;
+        replacements: number;
         visits: number;
+        growthPct: number | null;
       }[] = [];
       if (input.preset === "all") {
         const years = new Set<number>();
@@ -178,45 +247,89 @@ export const reportsRouter = createTRPCRouter({
         attendanceData.forEach((a) =>
           years.add(new Date(a.recordedAt).getFullYear()),
         );
+        pmdData.forEach((p) =>
+          years.add(new Date(p.reportDate).getFullYear()),
+        );
 
-        yearlyStats = Array.from(years)
-          .sort((a, b) => b - a)
-          .map((year) => {
-            const yearSales = salesData.filter(
-              (s) => new Date(s.date).getFullYear() === year,
-            );
-            const yearAttendance = attendanceData.filter(
-              (a) => new Date(a.recordedAt).getFullYear() === year,
-            );
+        const ascYears = Array.from(years).sort((a, b) => a - b);
+        const byYearAsc = ascYears.map((year, idx) => {
+          const yearSales = salesData.filter(
+            (s) => new Date(s.date).getFullYear() === year,
+          );
+          const yearAttendance = attendanceData.filter(
+            (a) => new Date(a.recordedAt).getFullYear() === year,
+          );
+          const yearReps = activeReplacements.filter(
+            (r) => new Date(r.createdAt).getFullYear() === year,
+          );
+          const revenue = yearSales.reduce(
+            (acc, s) => acc + parseFloat(s.invoiceAmount),
+            0,
+          );
+          const collected = yearSales.reduce(
+            (acc, s) =>
+              acc +
+              parseFloat(s.receivedAmount) +
+              parseFloat(s.advancePaymentAmount),
+            0,
+          );
+          const prevRevenue =
+            idx > 0
+              ? salesData
+                  .filter(
+                    (s) =>
+                      new Date(s.date).getFullYear() === ascYears[idx - 1],
+                  )
+                  .reduce((acc, s) => acc + parseFloat(s.invoiceAmount), 0)
+              : 0;
+          const growthPct =
+            idx > 0 && prevRevenue > 0
+              ? ((revenue - prevRevenue) / prevRevenue) * 100
+              : null;
 
-            return {
-              year,
-              revenue: yearSales.reduce(
-                (acc, s) => acc + parseFloat(s.invoiceAmount),
-                0,
-              ),
-              balance: yearSales.reduce(
-                (acc, s) => acc + parseFloat(s.balanceAmount),
-                0,
-              ),
-              orders: yearSales.length,
-              visits: yearAttendance.length,
-            };
-          });
+          return {
+            year,
+            revenue,
+            collected,
+            balance: yearSales.reduce(
+              (acc, s) => acc + parseFloat(s.balanceAmount),
+              0,
+            ),
+            orders: yearSales.length,
+            replacements: yearReps.length,
+            visits: yearAttendance.length,
+            growthPct,
+          };
+        });
+        yearlyStats = byYearAsc.reverse();
       }
 
       // 5. Summarize
+      const activeSales = salesData.filter((s) => s.status !== "Rejected");
       const summary = {
-        revenue: salesData.reduce(
+        revenue: activeSales.reduce(
           (acc, s) => acc + parseFloat(s.invoiceAmount),
           0,
         ),
-        balance: salesData.reduce(
+        collected: activeSales.reduce(
+          (acc, s) =>
+            acc +
+            parseFloat(s.receivedAmount) +
+            parseFloat(s.advancePaymentAmount),
+          0,
+        ),
+        advances: activeSales.reduce(
+          (acc, s) => acc + parseFloat(s.advancePaymentAmount),
+          0,
+        ),
+        balance: activeSales.reduce(
           (acc, s) => acc + parseFloat(s.balanceAmount),
           0,
         ),
-        orders: salesData.length,
+        orders: activeSales.length,
+        replacements: activeReplacements.length,
         visits: attendanceData.length,
+        pmd: pmdData.length,
       };
 
       return {
@@ -631,8 +744,10 @@ export const reportsRouter = createTRPCRouter({
         input.month ??
         `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
       const [yearStr, monStr] = monthStr.split("-");
-      const start = new Date(Number(yearStr), Number(monStr) - 1, 1, 0, 0, 0, 0);
-      const end = new Date(Number(yearStr), Number(monStr), 0, 23, 59, 59, 999);
+      const y = Number(yearStr);
+      const m = Number(monStr);
+      const start = new Date(Date.UTC(y, m - 1, 1, 0, 0, 0, 0));
+      const end = new Date(Date.UTC(y, m, 0, 23, 59, 59, 999));
 
       const [
         branchRow,
@@ -644,6 +759,7 @@ export const reportsRouter = createTRPCRouter({
         monthReports,
         monthVisits,
         stockRows,
+        monthReplacements,
       ] = await Promise.all([
         targetBranchId
           ? ctx.db.query.branches.findFirst({
@@ -679,6 +795,11 @@ export const reportsRouter = createTRPCRouter({
             customerId: true,
             customerName: true,
             status: true,
+            registerType: true,
+            invoiceAmount: true,
+            advancePaymentAmount: true,
+            receivedAmount: true,
+            balanceAmount: true,
           },
         }),
         ctx.db.query.dailyReports.findMany({
@@ -704,12 +825,23 @@ export const reportsRouter = createTRPCRouter({
             : undefined,
           columns: { productId: true, quantity: true },
         }),
+        ctx.db.query.replacements.findMany({
+          where: and(
+            gte(replacements.createdAt, start),
+            lte(replacements.createdAt, end),
+            targetBranchId
+              ? eq(replacements.branchId, targetBranchId)
+              : undefined,
+          ),
+          columns: { id: true, userId: true, status: true },
+        }),
       ]);
 
       const saleIds = monthSales.map((s) => s.id);
-      const monthSaleItems =
+      const repIds = monthReplacements.map((r) => r.id);
+      const [monthSaleItems, monthReplacementItems] = await Promise.all([
         saleIds.length > 0
-          ? await ctx.db.query.saleItems.findMany({
+          ? ctx.db.query.saleItems.findMany({
               where: inArray(saleItems.saleId, saleIds),
               columns: {
                 saleId: true,
@@ -723,7 +855,18 @@ export const reportsRouter = createTRPCRouter({
                 pricingTier: true,
               },
             })
-          : [];
+          : Promise.resolve([]),
+        repIds.length > 0
+          ? ctx.db.query.replacementItems.findMany({
+              where: inArray(replacementItems.replacementId, repIds),
+              columns: {
+                replacementId: true,
+                productId: true,
+                quantity: true,
+              },
+            })
+          : Promise.resolve([]),
+      ]);
 
       const userIdSet = new Set(allUsers.map((u) => u.id));
       const scopedVisits = monthVisits.filter((v) => userIdSet.has(v.userId));
@@ -749,6 +892,43 @@ export const reportsRouter = createTRPCRouter({
         dailyReports: monthReports,
         customerVisits: scopedVisits,
         closingStockByProduct,
+        replacements: monthReplacements,
+        replacementItems: monthReplacementItems,
       });
+    }),
+
+  getAvailableBpsMonths: featureProtectedProcedure("reports")
+    .input(z.object({ branchId: z.number().optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      const currentUser = ctx.dbUser;
+      const targetBranchId =
+        currentUser.role === "Admin" || currentUser.role === "Developer"
+          ? (input?.branchId ?? null)
+          : currentUser.branchId;
+
+      const branchFilterSales = targetBranchId
+        ? sql`WHERE branch_id = ${targetBranchId}`
+        : sql``;
+      const branchFilterReports = targetBranchId
+        ? sql`WHERE branch_id = ${targetBranchId}`
+        : sql``;
+
+      const [saleMonths, reportMonths] = await Promise.all([
+        ctx.db.execute(
+          sql`SELECT DISTINCT to_char(order_date AT TIME ZONE 'UTC', 'YYYY-MM') AS m FROM "virat-crm_sale" ${branchFilterSales}`,
+        ),
+        ctx.db.execute(
+          sql`SELECT DISTINCT to_char(report_date AT TIME ZONE 'UTC', 'YYYY-MM') AS m FROM "virat-crm_daily_report" ${branchFilterReports}`,
+        ),
+      ]);
+
+      const set = new Set<string>();
+      for (const row of saleMonths as unknown as { m: string | null }[]) {
+        if (row.m) set.add(row.m);
+      }
+      for (const row of reportMonths as unknown as { m: string | null }[]) {
+        if (row.m) set.add(row.m);
+      }
+      return Array.from(set).sort((a, b) => b.localeCompare(a));
     }),
 });

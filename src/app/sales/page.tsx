@@ -75,9 +75,13 @@ export default function SalesDashboard() {
     { getNextPageParam: (lastPage) => lastPage.nextCursor },
   );
 
+  const utils = api.useUtils();
   const { mutate: updateStatus, isPending: isUpdating } =
     api.sales.updateSaleStatus.useMutation({
-      onSuccess: () => refetch(),
+      onSuccess: () => {
+        void refetch();
+        void utils.reports.invalidate();
+      },
       onError: (error) => {
         alert(`Status update failed: ${error.message}`);
       },
@@ -87,7 +91,8 @@ export default function SalesDashboard() {
     api.sales.deleteSale.useMutation({
       onSuccess: () => {
         setSelectedSale(null);
-        refetch();
+        void refetch();
+        void utils.reports.invalidate();
         toast.success("Sale deleted successfully");
       },
       onError: (error) => {
