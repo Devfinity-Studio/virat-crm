@@ -17,6 +17,7 @@ import {
   BackgroundLocationGuard,
   getNativeRequirements,
 } from "@/lib/background-location-guard";
+import { App as CapacitorApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { PermissionRequiredModal } from "./PermissionRequiredModal";
 import { OfflineWarningBanner } from "./OfflineWarningBanner";
@@ -41,10 +42,6 @@ export function LocationTrackerProvider({
   const [lockedOut, setLockedOutState] = useState(false);
   const [lockoutMsg, setLockoutMsg] = useState("");
 
-  const updateStatusMutation = api.location.updateTrackingStatus.useMutation();
-  const updateStatusRef = useRef(updateStatusMutation.mutate);
-  updateStatusRef.current = updateStatusMutation.mutate;
-
   const lastUpdateRef = useRef<{ lat: number; lng: number; time: number }>({
     lat: 0,
     lng: 0,
@@ -60,12 +57,12 @@ export function LocationTrackerProvider({
       const prev = lastUpdateRef.current;
       const elapsed = now - prev.time;
 
-      // Throttle: Max once every 30 seconds unless moved > 25 meters (~0.00025 deg)
+      // Throttle: Send ephemeral Redis heartbeat max once every 5 minutes unless moved > 25m
       const latDiff = Math.abs(pos.latitude - prev.lat);
       const lngDiff = Math.abs(pos.longitude - prev.lng);
       const movedNoticeably = latDiff > 0.00025 || lngDiff > 0.00025;
 
-      if (elapsed < 30000 && !movedNoticeably && prev.time !== 0) {
+      if (elapsed < 300_000 && !movedNoticeably && prev.time !== 0) {
         return;
       }
 
@@ -75,14 +72,39 @@ export function LocationTrackerProvider({
         time: now,
       };
 
-      updateStatusRef.current({
-        locationPermissionStatus: "ALWAYS",
-        isOnline: true,
-        latitude: pos.latitude,
-        longitude: pos.longitude,
-      });
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("virat_auth_token")
+          : null;
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+
+      void fetch("/api/telemetry/ping", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          lat: pos.latitude,
+          lng: pos.longitude,
+          accuracy: pos.accuracy,
+          heading: pos.heading,
+          speed: pos.speed,
+          timestamp: pos.recordedAt.getTime(),
+        }),
+        keepalive: true,
+      })
+        .then((res) => {
+          if (res.status === 401 && typeof window !== "undefined") {
+            localStorage.removeItem("virat_auth_token");
+            router.replace("/login?reason=GPS_TIMEOUT_LOGOUT");
+          }
+        })
+        .catch(() => null);
     },
-    [user?.isActive, user?.role],
+    [user?.isActive, user?.role, router],
   );
 
   useEffect(() => {
@@ -193,8 +215,53 @@ export function LocationTrackerProvider({
 
     void initEngine();
 
+    let forceLogoutHandle: { remove: () => Promise<void> } | null = null;
+    let appStateHandle: { remove: () => Promise<void> } | null = null;
+
+    if (Capacitor.isNativePlatform()) {
+      const performClientForceLogout = (reason?: string) => {
+        if (typeof window !== "undefined") {
+          localStorage.removeItem("virat_auth_token");
+        }
+        void fetch("/api/auth/logout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            reason:
+              reason ??
+              "Session expired: Location services were turned off for more than 15 minutes",
+          }),
+        }).catch(() => null);
+        toast.error(
+          reason ??
+            "Session expired: Location services were turned off for more than 15 minutes",
+        );
+        router.replace("/login?reason=GPS_TIMEOUT_LOGOUT");
+      };
+
+      void BackgroundLocationGuard.addListener("forceLogout", (event) => {
+        performClientForceLogout(event?.reason);
+      }).then((handle) => {
+        forceLogoutHandle = handle;
+      });
+
+      void CapacitorApp.addListener("appStateChange", (state) => {
+        if (state.isActive) {
+          void BackgroundLocationGuard.checkForceLogout().then((status) => {
+            if (status?.forceLogout) {
+              performClientForceLogout(status.reason);
+            }
+          });
+        }
+      }).then((handle) => {
+        appStateHandle = handle;
+      });
+    }
+
     return () => {
       locationEngine.stopTracking();
+      void forceLogoutHandle?.remove();
+      void appStateHandle?.remove();
     };
   }, [user, handlePositionUpdate, router]);
 

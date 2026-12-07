@@ -6,6 +6,7 @@ import {
   timestamp,
   uuid,
   varchar,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { sales } from "./sales";
@@ -39,18 +40,30 @@ export const replacements = createTable("replacement", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).$onUpdate(
     () => new Date(),
   ),
-});
+}, (table) => [
+  index("replacement_ao_id_idx").on(table.aoId),
+  index("replacement_branch_id_idx").on(table.branchId),
+  index("replacement_original_sale_id_idx").on(table.originalSaleId),
+  index("replacement_user_id_idx").on(table.userId),
+]);
 
-export const replacementItems = createTable("replacement_item", {
-  id: serial("id").primaryKey(),
-  replacementId: integer("replacement_id")
-    .references(() => replacements.id, { onDelete: "cascade" })
-    .notNull(),
-  productId: integer("product_id")
-    .references(() => products.id)
-    .notNull(),
-  quantity: integer("quantity").notNull().default(1),
-});
+export const replacementItems = createTable(
+  "replacement_item",
+  {
+    id: serial("id").primaryKey(),
+    replacementId: integer("replacement_id")
+      .references(() => replacements.id, { onDelete: "cascade" })
+      .notNull(),
+    productId: integer("product_id")
+      .references(() => products.id)
+      .notNull(),
+    quantity: integer("quantity").notNull().default(1),
+  },
+  (table) => [
+    index("replacement_item_replacement_id_idx").on(table.replacementId),
+    index("replacement_item_product_id_idx").on(table.productId),
+  ],
+);
 
 export const replacementsRelations = relations(
   replacements,

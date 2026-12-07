@@ -23,7 +23,10 @@ import {
   calculateSaleQuantities,
   calculateSaleBalance,
   decrementInventoryStock,
+  restoreInventoryStock,
+  resolveExplodedStockItems,
 } from "@/server/lib/services/salesService";
+import { resolvePricingTier } from "@/server/lib/services/bomService";
 
 export const salesRouter = createTRPCRouter({
   getNextInvoiceId: featureProtectedProcedure("sales").query(
@@ -166,6 +169,7 @@ export const salesRouter = createTRPCRouter({
             productId: z.number(),
             quantity: z.number().min(1),
             isFree: z.boolean().default(false),
+            pricingTier: z.enum(["single", "disc", "bulk", "free"]).optional(),
             ptsPerQty: z.string().optional(),
             totalPts: z.string().optional(),
             offerNumber: z.string().optional(),
@@ -218,8 +222,12 @@ export const salesRouter = createTRPCRouter({
       }
 
       return await ctx.db.transaction(async (tx) => {
-        // 1. Stock Check & Decrement
-        await decrementInventoryStock(tx, targetBranchId, input.items);
+        // 1. Stock Check & Decrement (BOM-exploded for Combi Packs)
+        const explodedCreateItems = await decrementInventoryStock(
+          tx,
+          targetBranchId,
+          input.items,
+        );
 
         // 2. Fetch Pincode Details
         let deliveryAddress = "";
@@ -383,12 +391,19 @@ export const salesRouter = createTRPCRouter({
                 totalPts: item.totalPts,
                 offerNumber: item.offerNumber,
                 isFree: item.isFree,
+                pricingTier: resolvePricingTier({
+                  isFree: item.isFree,
+                  pricingTier: item.pricingTier,
+                  rate,
+                  discPrice: product?.discPrice ? parseFloat(product.discPrice.toString()) : null,
+                  bulkPrice: product?.bulkPrice ? parseFloat(product.bulkPrice.toString()) : null,
+                }),
               };
             }),
           );
 
           await tx.insert(inventoryTransactions).values(
-            input.items.map((item) => ({
+            explodedCreateItems.map((item) => ({
               productId: item.productId,
               branchId: targetBranchId,
               userId: ctx.dbUser.id,
@@ -461,6 +476,7 @@ export const salesRouter = createTRPCRouter({
             productId: z.number(),
             quantity: z.number().min(1),
             isFree: z.boolean().default(false),
+            pricingTier: z.enum(["single", "disc", "bulk", "free"]).optional(),
             ptsPerQty: z.string().optional(),
             totalPts: z.string().optional(),
             offerNumber: z.string().optional(),
@@ -503,39 +519,33 @@ export const salesRouter = createTRPCRouter({
 
         // If the sale was not rejected, we must revert the old items' inventory
         if (existingSale.status !== "Rejected") {
-          for (const oldItem of existingSale.items) {
-            await tx
-              .insert(inventory)
-              .values({
+          const revertedSkus = await restoreInventoryStock(
+            tx,
+            existingSale.branchId,
+            existingSale.items,
+          );
+          if (revertedSkus.length > 0) {
+            await tx.insert(inventoryTransactions).values(
+              revertedSkus.map((oldItem) => ({
                 productId: oldItem.productId,
                 branchId: existingSale.branchId,
+                userId: ctx.dbUser.id,
+                type: "Adjustment",
                 quantity: oldItem.quantity,
-              })
-              .onConflictDoUpdate({
-                target: [inventory.productId, inventory.branchId],
-                set: {
-                  quantity: sql`${inventory.quantity} + ${oldItem.quantity}`,
-                },
-              });
-
-            await tx.insert(inventoryTransactions).values({
-              productId: oldItem.productId,
-              branchId: existingSale.branchId,
-              userId: ctx.dbUser.id,
-              type: "Adjustment",
-              quantity: oldItem.quantity,
-              reason: `Edit Sale ${existingSale.orderNumber} - Revert Old Item`,
-              referenceId: existingSale.id.toString(),
-            });
+                reason: `Edit Sale ${existingSale.orderNumber} - Revert Old Item`,
+                referenceId: existingSale.id.toString(),
+              })),
+            );
           }
         }
 
         // Delete old items
         await tx.delete(saleItems).where(eq(saleItems.saleId, existingSale.id));
 
-        // Decrement new items inventory
+        // Decrement new items inventory (BOM-exploded)
         if (existingSale.status !== "Rejected") {
-          for (const item of input.items) {
+          const appliedSkus = await resolveExplodedStockItems(tx, input.items);
+          for (const item of appliedSkus) {
             await tx
               .insert(inventory)
               .values({
@@ -874,30 +884,23 @@ export const salesRouter = createTRPCRouter({
 
         // Logic for "Rejected": Replenish inventory
         if (input.status === "Rejected" && targetSale.status !== "Rejected") {
-          for (const item of targetSale.items) {
-            await tx
-              .insert(inventory)
-              .values({
+          const reclaimedSkus = await restoreInventoryStock(
+            tx,
+            targetSale.branchId,
+            targetSale.items,
+          );
+          if (reclaimedSkus.length > 0) {
+            await tx.insert(inventoryTransactions).values(
+              reclaimedSkus.map((item) => ({
                 productId: item.productId,
                 branchId: targetSale.branchId,
+                userId: ctx.dbUser.id,
+                type: "Adjustment",
                 quantity: item.quantity,
-              })
-              .onConflictDoUpdate({
-                target: [inventory.productId, inventory.branchId],
-                set: {
-                  quantity: sql`${inventory.quantity} + ${item.quantity}`,
-                },
-              });
-
-            await tx.insert(inventoryTransactions).values({
-              productId: item.productId,
-              branchId: targetSale.branchId,
-              userId: ctx.dbUser.id,
-              type: "Adjustment",
-              quantity: item.quantity,
-              reason: `Sale ${targetSale.orderNumber} Rejected - Stock Reclaimed`,
-              referenceId: targetSale.id.toString(),
-            });
+                reason: `Sale ${targetSale.orderNumber} Rejected - Stock Reclaimed`,
+                referenceId: targetSale.id.toString(),
+              })),
+            );
           }
         }
 
@@ -906,31 +909,23 @@ export const salesRouter = createTRPCRouter({
           targetSale.status === "Rejected" &&
           (input.status === "Pending" || input.status === "Approved")
         ) {
-          for (const item of targetSale.items) {
-            // Atomic decrement via Upsert
-            await tx
-              .insert(inventory)
-              .values({
+          const reactivatedSkus = await decrementInventoryStock(
+            tx,
+            targetSale.branchId,
+            targetSale.items,
+          );
+          if (reactivatedSkus.length > 0) {
+            await tx.insert(inventoryTransactions).values(
+              reactivatedSkus.map((item) => ({
                 productId: item.productId,
                 branchId: targetSale.branchId,
+                userId: ctx.dbUser.id,
+                type: "Sale",
                 quantity: -item.quantity,
-              })
-              .onConflictDoUpdate({
-                target: [inventory.productId, inventory.branchId],
-                set: {
-                  quantity: sql`${inventory.quantity} - ${item.quantity}`,
-                },
-              });
-
-            await tx.insert(inventoryTransactions).values({
-              productId: item.productId,
-              branchId: targetSale.branchId,
-              userId: ctx.dbUser.id,
-              type: "Sale",
-              quantity: -item.quantity,
-              reason: `Sale ${targetSale.orderNumber} Re-activated - Stock Deducted`,
-              referenceId: targetSale.id.toString(),
-            });
+                reason: `Sale ${targetSale.orderNumber} Re-activated - Stock Deducted`,
+                referenceId: targetSale.id.toString(),
+              })),
+            );
           }
         }
 
@@ -973,30 +968,23 @@ export const salesRouter = createTRPCRouter({
         }
 
         if (targetSale.status !== "Rejected") {
-          for (const item of targetSale.items) {
-            await tx
-              .insert(inventory)
-              .values({
+          const reclaimedSkus = await restoreInventoryStock(
+            tx,
+            targetSale.branchId,
+            targetSale.items,
+          );
+          if (reclaimedSkus.length > 0) {
+            await tx.insert(inventoryTransactions).values(
+              reclaimedSkus.map((item) => ({
                 productId: item.productId,
                 branchId: targetSale.branchId,
+                userId: ctx.dbUser.id,
+                type: "Adjustment",
                 quantity: item.quantity,
-              })
-              .onConflictDoUpdate({
-                target: [inventory.productId, inventory.branchId],
-                set: {
-                  quantity: sql`${inventory.quantity} + ${item.quantity}`,
-                },
-              });
-
-            await tx.insert(inventoryTransactions).values({
-              productId: item.productId,
-              branchId: targetSale.branchId,
-              userId: ctx.dbUser.id,
-              type: "Adjustment",
-              quantity: item.quantity,
-              reason: `Sale ${targetSale.orderNumber} Deleted - Stock Reclaimed`,
-              referenceId: targetSale.id.toString(),
-            });
+                reason: `Sale ${targetSale.orderNumber} Deleted - Stock Reclaimed`,
+                referenceId: targetSale.id.toString(),
+              })),
+            );
           }
         }
 

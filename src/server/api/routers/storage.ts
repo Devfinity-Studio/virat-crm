@@ -1,8 +1,13 @@
 import { z } from "zod";
-import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
+import {
+  createTRPCRouter,
+  protectedProcedure,
+  publicProcedure,
+} from "@/server/api/trpc";
 import { PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { r2Client, BUCKET_NAME } from "@/server/lib/r2";
+import { getRedisClientWithTimeout } from "@/lib/redis";
 import {
   files,
   sales,
@@ -35,6 +40,72 @@ export const storageRouter = createTRPCRouter({
         url,
         key,
       };
+    }),
+
+  getPublicSignupUploadUrl: publicProcedure
+    .input(
+      z.object({
+        fileName: z.string().min(1).max(150),
+        fileType: z.enum([
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "application/pdf",
+        ]),
+        fileSize: z.number().int().positive().max(10 * 1024 * 1024).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      // Rate limit public uploads per IP via Upstash Redis (fail-open if Redis unavailable)
+      const redis = getRedisClientWithTimeout(1500);
+      if (redis) {
+        try {
+          const forwardedFor = ctx.headers.get("x-forwarded-for");
+          const ip = forwardedFor?.split(",")[0]?.trim() || "unknown";
+          const rlKey = `rl:signup_upload:${ip}`;
+          const count = await redis.incr(rlKey);
+          if (count === 1) {
+            await redis.expire(rlKey, 600);
+          }
+          if (count > 15) {
+            throw new TRPCError({
+              code: "TOO_MANY_REQUESTS",
+              message: "Too many file uploads. Please wait a few minutes and try again.",
+            });
+          }
+        } catch (err) {
+          if (err instanceof TRPCError) throw err;
+          console.warn("[PublicSignupUpload] Rate limit check failed open:", err);
+        }
+      }
+
+      const safeName = input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const key = `signup-pending/${Date.now()}-${safeName}`;
+      const command = new PutObjectCommand({
+        Bucket: BUCKET_NAME,
+        Key: key,
+        ContentType: input.fileType,
+      });
+
+      const url = await getSignedUrl(r2Client, command, { expiresIn: 300 });
+      return { url, key };
+    }),
+
+  getPendingSignupDocUrl: protectedProcedure
+    .input(z.object({ key: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.dbUser.role !== "Admin" && ctx.dbUser.role !== "Developer") {
+        throw new TRPCError({ code: "FORBIDDEN" });
+      }
+      if (!input.key.startsWith("signup-pending/")) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid pending document key" });
+      }
+      const command = new GetObjectCommand({
+        Bucket: BUCKET_NAME,
+        Key: input.key,
+      });
+      const url = await getSignedUrl(r2Client, command, { expiresIn: 3600 });
+      return { url };
     }),
 
   saveFileMetadata: protectedProcedure
@@ -84,15 +155,8 @@ export const storageRouter = createTRPCRouter({
         throw new TRPCError({ code: "NOT_FOUND", message: "File not found" });
       }
 
-      // RBAC Check
-      const user = await ctx.db.query.users.findFirst({
-        where: eq(users.id, ctx.dbUser.id),
-      });
-
-      if (!user) {
-        throw new TRPCError({ code: "UNAUTHORIZED" });
-      }
-
+      // RBAC Check (reuse ctx.dbUser already fetched in context)
+      const user = ctx.dbUser;
       let hasAccess = user.role === "Admin";
 
       if (!hasAccess) {

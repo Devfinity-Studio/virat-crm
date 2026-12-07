@@ -12,6 +12,7 @@ import {
   getLockoutReason,
   clearAllStorage,
 } from "@/lib/offline-location-queue";
+import { computeAdjustedDelayMs } from "@/lib/background-location-guard";
 
 describe("Location Tracking System & Offline Buffer Engine", () => {
   beforeEach(() => {
@@ -128,6 +129,28 @@ describe("Location Tracking System & Offline Buffer Engine", () => {
       expect(revokedStatus.locationPermissionStatus).toBe("DISABLED");
       expect(revokedStatus.isOnline).toBe(false);
       expect(revokedStatus.isLockedOut).toBe(true);
+    });
+  });
+
+  describe("Global Server-Time Window Delay Alignment", () => {
+    it("compensates for skewed client clocks when scheduling nextSyncAt", () => {
+      const serverTime = Date.UTC(2026, 11, 3, 10, 0, 0, 0);
+      const nextSyncAt = Date.UTC(2026, 11, 3, 12, 0, 15, 0); // 2h + 15s later
+
+      // Device clock is 5 minutes behind server
+      const slowClientNow = serverTime - 5 * 60 * 1000;
+      expect(computeAdjustedDelayMs(nextSyncAt, serverTime, slowClientNow)).toBe(
+        2 * 60 * 60 * 1000 + 15_000,
+      );
+
+      // Device clock is 8 minutes ahead of server
+      const fastClientNow = serverTime + 8 * 60 * 1000;
+      expect(computeAdjustedDelayMs(nextSyncAt, serverTime, fastClientNow)).toBe(
+        2 * 60 * 60 * 1000 + 15_000,
+      );
+
+      // Clamps to 0 when serverTime is already past nextSyncAt
+      expect(computeAdjustedDelayMs(nextSyncAt, nextSyncAt + 5000, fastClientNow)).toBe(0);
     });
   });
 });

@@ -10,11 +10,10 @@ import android.util.Log;
 /**
  * BroadcastReceiver triggered on system reboot to restore
  * background location tracking service automatically if the shift
- * was active and within the 20-minute offline window.
+ * is active and GPS dead-man's switch was not violated.
  */
 public class BootReceiver extends BroadcastReceiver {
     private static final String TAG = "ViratBootReceiver";
-    private static final long CUTOFF_20_MINUTES_MS = 20 * 60 * 1000L;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -25,18 +24,19 @@ public class BootReceiver extends BroadcastReceiver {
             if (Intent.ACTION_BOOT_COMPLETED.equals(action) ||
                 "android.intent.action.QUICKBOOT_POWERON".equals(action)) {
 
-                SharedPreferences prefs = context.getSharedPreferences("virat_prefs", Context.MODE_PRIVATE);
-                String token = prefs.getString("auth_token", null);
-                long lastSync = prefs.getLong("last_successful_sync", 0);
-                long now = System.currentTimeMillis();
+                SharedPreferences prefs = context.getSharedPreferences(GpsDeadmanHelper.PREFS_NAME, Context.MODE_PRIVATE);
+                String token = prefs.getString(GpsDeadmanHelper.KEY_AUTH_TOKEN, null);
 
                 if (token != null && !token.isEmpty()) {
-                    if (lastSync > 0 && (now - lastSync > CUTOFF_20_MINUTES_MS)) {
-                        Log.w(TAG, "Device rebooted but session exceeded 20-minute cutoff while offline. Terminating.");
-                        LocationDatabaseHelper.getInstance(context).purgeAll();
-                        prefs.edit().remove("auth_token").putBoolean("session_force_logged_out", true).apply();
+                    // elapsedRealtime resets on reboot: if GPS was off prior to reboot and is still off, force logout cleanly
+                    long previousDisabledAt = prefs.getLong(GpsDeadmanHelper.KEY_GPS_DISABLED_AT_ELAPSED, 0L);
+                    if (previousDisabledAt > 0L && !GpsDeadmanHelper.isLocationEnabled(context)) {
+                        Log.w(TAG, "Device rebooted while GPS remained disabled. Enforcing dead-man logout.");
+                        GpsDeadmanHelper.executeForceLogout(context);
                         return;
                     }
+
+                    GpsDeadmanHelper.clearPendingDeadmanSwitch(context);
 
                     Log.i(TAG, "Device rebooted with active shift. Resuming LocationService...");
                     Intent serviceIntent = new Intent(context, LocationService.class);

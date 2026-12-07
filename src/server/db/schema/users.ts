@@ -7,11 +7,12 @@ import {
   timestamp,
   date,
   primaryKey,
+  index,
 } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { branches } from "./branches";
 import { roles } from "./roles";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 
 export const createTable = pgTableCreator((name) => `virat-crm_${name}`);
 
@@ -51,7 +52,12 @@ export const users = createTable("user", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).$onUpdate(
     () => new Date(),
   ),
-});
+}, (table) => [
+  index("user_branch_id_idx").on(table.branchId),
+  index("user_role_idx").on(table.role),
+  index("user_lower_email_idx").on(sql`lower(${table.email})`),
+  index("user_lower_employee_code_idx").on(sql`lower(${table.employeeCode})`),
+]);
 
 export const userManagers = createTable(
   "user_managers",
@@ -65,6 +71,7 @@ export const userManagers = createTable(
   },
   (t) => ({
     pk: primaryKey({ columns: [t.userId, t.managerId] }),
+    managerIdx: index("user_managers_manager_id_idx").on(t.managerId),
   }),
 );
 

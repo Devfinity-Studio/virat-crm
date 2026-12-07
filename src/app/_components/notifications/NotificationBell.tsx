@@ -9,13 +9,22 @@ export function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  const { data: unreadData, refetch: refetchUnread } =
+    api.notifications.getUnreadCount.useQuery(undefined, {
+      refetchInterval: 30_000,
+    });
+
   const {
     data: notifications = [],
-    refetch,
+    refetch: refetchList,
     isLoading,
   } = api.notifications.getMyNotifications.useQuery(undefined, {
-    refetchInterval: 15000, // Poll every 15 seconds for real-time feel
+    enabled: isOpen,
   });
+
+  const refetch = async () => {
+    await Promise.all([refetchUnread(), isOpen ? refetchList() : Promise.resolve()]);
+  };
 
   const markAsRead = api.notifications.markAsRead.useMutation({
     onSuccess: () => void refetch(),
@@ -40,7 +49,7 @@ export function NotificationBell() {
   }, []);
 
   const unreadNotifications = notifications.filter((n) => !n.isRead);
-  const unreadCount = unreadNotifications.length;
+  const unreadCount = unreadData?.count ?? unreadNotifications.length;
 
   return (
     <div className="relative" ref={dropdownRef}>

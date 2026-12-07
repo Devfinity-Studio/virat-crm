@@ -1,7 +1,9 @@
 # Roadmap
 
 ## [v8: Advanced Multi-Tenant Isolation & Live Alerts](file:///c:/Users/TheAstronautGuy/WebstormProjects/virat-crm/.planning/milestones/v8-ROADMAP.md) (Shipped 2026-05-26)
+
 ## [v9: Live Tracking & Location Reports](file:///c:/Users/TheAstronautGuy/WebstormProjects/virat-crm/.planning/milestones/v9-ROADMAP.md) (Shipped 2026-05-27)
+
 ## [v10: UI Polish, Data Entry Enhancements & Sync Hardening] (Shipped 2026-06-05)
 
 ## Milestone 11: Reporting Intelligence & Hierarchy Analytics
@@ -58,3 +60,50 @@
   - Goal: Build a blocking multi-step visual permission & battery gatekeeper in Next.js/Capacitor that hard-locks access until "Allow all the time" and Unrestricted Battery are verified; implement native foreground service tracking with distance filters (25m), 5–10 min stationary heartbeat, GPS-off detection, native SQLite offline queue, and strict 20-minute auto-purge/logout cutoff.
   - Requirements: LOC-GATE-01, LOC-GATE-02, LOC-GATE-03, LOC-TRACK-01, LOC-BUFFER-01, LOC-BACKEND-01
 
+### Phase 61: Database Optimizer
+
+**Goal:** Enable Neon Postgres scale-to-zero and eliminate egress/query spikes by decoupling live GPS telemetry & 15-minute GPS-off auto-logout into Upstash Redis + Capacitor 8 native WorkManager/AlarmManager with global server-aligned 4-hour cold-storage batch sync windows (`0–45s` deterministic jitter), alongside hardening `postgres-js` for Neon PgBouncer, adding 35+ missing FK/composite indexes, caching static tRPC config, fixing N+1/CTE queries, and consolidating client polling.
+**Requirements**: DB-OPT-01, DB-OPT-02, DB-OPT-03, DB-OPT-04, DB-OPT-05, DB-OPT-06, DB-OPT-07, DB-OPT-08, DB-OPT-09, DB-OPT-10
+**Depends on:** Phase 60
+**Plans:** 5 plans
+
+Plans:
+**Wave 1**
+
+- [x] 61-01-PLAN.md — Upstash Redis Foundation, 4-Hour Global Sync Clock Utilities, Neon Pooler Hardening & Schema Index Migration
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [x] 61-02-PLAN.md — Zero-Neon Ephemeral Telemetry APIs (`/api/telemetry/ping`, `/api/telemetry/live`, `/api/location/stage`) & Synchronized 4-Hour Bulk `/api/location/batch-sync`
+- [x] 61-03-PLAN.md — Dual-Layer Server Auth/tRPC `GPS_TIMEOUT_LOGOUT` Guard & tRPC Context/Config Caching
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [x] 61-04-PLAN.md — SQL Query/N+1/CTE Optimization, DB Cron Decommissioning & Zero-Neon Live Map Migration
+- [x] 61-05-PLAN.md — Capacitor 8 Android Native 15-Min Dead-Man's Switch (`BackgroundLocationGuardPlugin`) & 4-Hour Aligned Cold-Storage Batch Scheduler (`LocationService`)
+
+### Phase 62: Employee Self-Signup & Admin Approval Workflow
+
+**Goal:** Expand `/signup` to collect all fields and required documents from the User Management "Add New Employee" form (`firstName`, `lastName`, `fatherName`, `email`, `password`, `role`/`joiningRole`, `joiningDate`, `dob`, `bloodGroup`, `branchId`, `managerIds`, `profilePhoto`, and 5 onboarding documents), store submissions in a pending approval state without creating active login credentials, and enable Admins to review, approve (creating and saving the user login), or reject pending signups directly inside `/admin/users`.
+**Requirements**: SIGNUP-01, SIGNUP-02, SIGNUP-03
+**Depends on:** Phase 61
+**Plans:** 3 plans
+
+Plans:
+
+- [x] 62-01-PLAN.md — Pending Signup Schema, Neon DDL & Shared User Provisioning Service
+- [x] 62-02-PLAN.md — Public Presigned Upload, Pending Signup Queue & Admin Approval/Rejection APIs
+- [x] 62-03-PLAN.md — Full Employee Signup UI & Admin Pending Approvals Tab
+
+### Phase 63: Branch Performance Statement (BPS), Combi-Pack BOM & Stock Reconciliation
+
+**Goal:** Integrate the Branch Performance Statement (`BPS` & `SRs`) reporting model into Virat CRM: add product classification (`plant` / `single` / `combo`), pricing-tier tracking (`single` / `disc` / `bulk` / `free`), Combi-Pack Bill of Materials (`product_components`) for automatic SKU-level inventory deduction & item-wise stock reconciliation, PMD/headcount & `customer_visits` demo metrics, efficiency ratios (`D/C`, `D/S`, `P/C`, Productivity per Head), and an interactive BPS matrix + Excel export in Reports.
+**Requirements**: BPS-01, BPS-02, BPS-03, BPS-04
+**Depends on:** Phase 62
+**Plans:** 3 plans
+
+Plans:
+
+- [x] 63-01-PLAN.md — Schema, Neon DDL & Combi-Pack BOM Service
+- [x] 63-02-PLAN.md — BOM Inventory Deduction, Product Master API & BPS Aggregation Engine
+- [x] 63-03-PLAN.md — Product Master Combi-BOM UI, BPS Matrix Dashboard & Excel Export

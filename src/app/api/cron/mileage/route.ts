@@ -4,6 +4,7 @@ import { employeeLocations } from "@/server/db/schema/employeeLocations";
 import { dailyMileage } from "@/server/db/schema/daily_mileage";
 import { distance } from "@turf/turf";
 import { point } from "@turf/helpers";
+import { gte, sql } from "drizzle-orm";
 
 export const maxDuration = 300; // Vercel Cron Max duration (5 mins)
 export const dynamic = "force-dynamic";
@@ -22,8 +23,15 @@ export async function POST(request: Request) {
       return new NextResponse("Unauthorized", { status: 401 });
     }
 
-    // 1. Fetch employee locations ordered by employeeId and recordedAt
+    const { searchParams } = new URL(request.url);
+    const includeAll = searchParams.get("all") === "true";
+    const daysParam = Number(searchParams.get("days") ?? "2");
+    const lookbackDays = Number.isFinite(daysParam) && daysParam > 0 ? daysParam : 2;
+    const cutoffDate = new Date(Date.now() - lookbackDays * 24 * 60 * 60 * 1000);
+
+    // 1. Fetch employee locations scoped incrementally (default trailing 48h)
     const allLocations = await db.query.employeeLocations.findMany({
+      where: includeAll ? undefined : gte(employeeLocations.recordedAt, cutoffDate),
       orderBy: (loc, { asc }) => [
         asc(loc.employeeId),
         asc(loc.recordedAt),
@@ -98,27 +106,27 @@ export async function POST(request: Request) {
       });
     }
 
-    // 4. Upsert into daily_mileage
-    await db.transaction(async (tx) => {
-      for (const update of updates) {
-        await tx
-          .insert(dailyMileage)
-          .values({
-            userId: update.userId,
-            date: update.date,
-            totalDistanceMeters: update.totalDistanceMeters,
-            validPointsCount: update.validPointsCount,
-          })
-          .onConflictDoUpdate({
-            target: [dailyMileage.userId, dailyMileage.date],
-            set: {
-              totalDistanceMeters: update.totalDistanceMeters,
-              validPointsCount: update.validPointsCount,
-              calculatedAt: new Date(),
-            },
-          });
-      }
-    });
+    // 4. Bulk upsert into daily_mileage in one statement
+    if (updates.length > 0) {
+      await db
+        .insert(dailyMileage)
+        .values(
+          updates.map((u) => ({
+            userId: u.userId,
+            date: u.date,
+            totalDistanceMeters: u.totalDistanceMeters,
+            validPointsCount: u.validPointsCount,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [dailyMileage.userId, dailyMileage.date],
+          set: {
+            totalDistanceMeters: sql`excluded.total_distance_meters`,
+            validPointsCount: sql`excluded.valid_points_count`,
+            calculatedAt: new Date(),
+          },
+        });
+    }
 
     return NextResponse.json({
       success: true,

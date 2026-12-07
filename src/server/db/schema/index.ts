@@ -23,6 +23,10 @@ export {
   leaveStatusEnum,
 } from "./leaves";
 export { products } from "./products";
+export {
+  productComponents,
+  productComponentsRelations,
+} from "./productComponents";
 export { saleItems, saleItemsRelations } from "./saleItems";
 export {
   replacements,
@@ -67,4 +71,9 @@ export {
   systemAuditLogs,
   systemAuditLogsRelations,
 } from "./systemAuditLogs";
+export {
+  signupRequests,
+  signupRequestsRelations,
+  type SignupDocumentRecord,
+} from "./signupRequests";
 

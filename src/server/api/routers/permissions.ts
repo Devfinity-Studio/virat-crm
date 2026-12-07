@@ -8,6 +8,7 @@ import { TRPCError } from "@trpc/server";
 import { rolePermissions } from "@/server/db/schema/rolePermissions";
 import { eq, and } from "drizzle-orm";
 import { syncDefaultRolePermissions } from "@/server/lib/permissions";
+import { invalidateRolePermissionsCache } from "@/server/lib/config-cache";
 
 export const permissionsRouter = createTRPCRouter({
   getAll: adminProcedure.query(async ({ ctx }) => {
@@ -44,7 +45,7 @@ export const permissionsRouter = createTRPCRouter({
         );
 
       if (existing.length > 0) {
-        return ctx.db
+        const res = await ctx.db
           .update(rolePermissions)
           .set({ isEnabled: input.isEnabled })
           .where(
@@ -53,12 +54,16 @@ export const permissionsRouter = createTRPCRouter({
               eq(rolePermissions.featureKey, input.featureKey),
             ),
           );
+        await invalidateRolePermissionsCache(input.role);
+        return res;
       } else {
-        return ctx.db.insert(rolePermissions).values({
+        const res = await ctx.db.insert(rolePermissions).values({
           role: input.role,
           featureKey: input.featureKey,
           isEnabled: input.isEnabled,
         });
+        await invalidateRolePermissionsCache(input.role);
+        return res;
       }
     }),
 

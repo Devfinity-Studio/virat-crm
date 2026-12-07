@@ -32,7 +32,7 @@ function BottomNavContent({ pathname }: { pathname: string }) {
     { limit: 20 },
     {
       enabled: user?.role === "Admin" || user?.role === "Developer",
-      refetchInterval: 30_000,
+      refetchInterval: 60_000,
     },
   );
 

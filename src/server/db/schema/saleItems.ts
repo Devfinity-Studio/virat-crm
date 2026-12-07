@@ -6,6 +6,7 @@ import {
   timestamp,
   numeric,
   varchar,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { sales } from "./sales";
@@ -28,10 +29,14 @@ export const saleItems = createTable("sale_item", {
   totalPts: numeric("total_pts", { precision: 12, scale: 2 }),
   offerNumber: varchar("offer_number", { length: 100 }),
   isFree: boolean("is_free").notNull().default(false),
+  pricingTier: varchar("pricing_tier", { length: 20 }).notNull().default("single"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
-});
+}, (table) => [
+  index("sale_item_product_id_idx").on(table.productId),
+  index("sale_item_sale_id_idx").on(table.saleId),
+]);
 
 export const saleItemsRelations = relations(saleItems, ({ one }) => ({
   sale: one(sales, {

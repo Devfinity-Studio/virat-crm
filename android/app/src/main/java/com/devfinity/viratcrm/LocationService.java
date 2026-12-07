@@ -14,6 +14,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.location.Location;
 import android.location.LocationManager;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.Looper;
@@ -34,6 +35,8 @@ import com.google.android.gms.location.Priority;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -56,11 +59,15 @@ public class LocationService extends Service {
     private static final String TAG = "ViratLocationService";
     private static final String CHANNEL_ID = "virat_location_tracking_channel";
     private static final int NOTIFICATION_ID = 28352;
-    private static final String SERVER_URL = "https://virat-crm.vercel.app/api/location/batch-sync";
+    private static final String DEFAULT_BASE_API_URL = "https://virat-crm.vercel.app";
+    public static final String ACTION_FLUSH_BATCH = "com.devfinity.viratcrm.ACTION_FLUSH_BATCH";
 
-    private static final long CUTOFF_20_MINUTES_MS = 20 * 60 * 1000L;
+    private static final long RETENTION_48_HOURS_MS = 48 * 60 * 60 * 1000L;
+    private static final int STAGE_THRESHOLD_POINTS = 100;
     private static final int DISTANCE_FILTER_METERS = 25;
     private static final int HEARTBEAT_SECONDS = 300; // 5 minutes
+    private static final String KEY_SERVER_CLOCK_OFFSET = "server_clock_offset_ms";
+    private static final String KEY_NEXT_SYNC_AT = "next_sync_at";
 
     private FusedLocationProviderClient fusedLocationClient;
     private LocationCallback locationCallback;
@@ -78,8 +85,8 @@ public class LocationService extends Service {
         try {
             dbHelper = LocationDatabaseHelper.getInstance(this);
 
-            // Clean up any stale records from previous offline runs so they don't immediately trigger a 20-min cutoff violation
-            long cutoff = System.currentTimeMillis() - CUTOFF_20_MINUTES_MS;
+            // Keep up to 48h of local cold-storage breadcrumbs cleanly
+            long cutoff = System.currentTimeMillis() - RETENTION_48_HOURS_MS;
             dbHelper.purgeOlderThan(cutoff);
 
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -197,22 +204,21 @@ public class LocationService extends Service {
                     }
                 }
             };
-            registerReceiver(gpsSwitchReceiver, new IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION));
+            ContextCompat.registerReceiver(
+                    this,
+                    gpsSwitchReceiver,
+                    new IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION),
+                    ContextCompat.RECEIVER_EXPORTED
+            );
         } catch (Exception e) {
             Log.w(TAG, "Failed to register gpsSwitchReceiver: " + e.getMessage());
         }
     }
 
     private void checkGpsHardwareStatus() {
-        LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
-        boolean isGpsEnabled = lm != null && (lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER));
-
-        if (!isGpsEnabled) {
-            Log.w(TAG, "[TAMPER ALERT] GPS hardware was manually turned off!");
-            double lat = lastKnownLocation != null ? lastKnownLocation.getLatitude() : 0.0;
-            double lng = lastKnownLocation != null ? lastKnownLocation.getLongitude() : 0.0;
-            dbHelper.insert(lat, lng, 0f, 0f, 0f, "gps_disabled", System.currentTimeMillis());
-            triggerBatchUpload();
+        GpsDeadmanHelper.handleProviderStateChanged(this);
+        if (!GpsDeadmanHelper.isLocationEnabled(this)) {
+            Log.w(TAG, "[DEADMAN] GPS hardware was manually turned off; 15m timer armed.");
         }
     }
 
@@ -224,12 +230,6 @@ public class LocationService extends Service {
                 try {
                     // Check GPS status
                     checkGpsHardwareStatus();
-
-                    // Check if 20-minute cutoff violated
-                    if (check20MinuteCutoffViolation()) {
-                        executeCutoffAndLogout();
-                        return;
-                    }
 
                     // Stationary heartbeat: if no movement logged in last 5 mins, insert heartbeat ping
                     long now = System.currentTimeMillis();
@@ -248,8 +248,18 @@ public class LocationService extends Service {
                         }
                     }
 
-                    // Attempt batch upload of queued records
-                    triggerBatchUpload();
+                    // 1. Check 15-min GPS-off dead-man expiry
+                    if (GpsDeadmanHelper.checkAndEnforceExpiry(LocationService.this)) {
+                        return;
+                    }
+
+                    // 2. Refresh Upstash Redis 900s TTL + sync global nextSyncAt via /api/telemetry/ping
+                    if (lastKnownLocation != null) {
+                        sendTelemetryPing(lastKnownLocation);
+                    }
+
+                    // 3. Flush SQLite either to Redis /stage (>=100 pre-window) or Neon /batch-sync (global window)
+                    evaluateSyncWindowAndFlush(false);
                 } catch (Exception e) {
                     Log.e(TAG, "Heartbeat cycle error: " + e.getMessage());
                 }
@@ -261,12 +271,6 @@ public class LocationService extends Service {
         lastKnownLocation = loc;
         lastLocationTime = System.currentTimeMillis();
 
-        // Enforce 20-minute cutoff check before adding
-        if (check20MinuteCutoffViolation()) {
-            executeCutoffAndLogout();
-            return;
-        }
-
         dbHelper.insert(
                 loc.getLatitude(),
                 loc.getLongitude(),
@@ -277,115 +281,204 @@ public class LocationService extends Service {
                 loc.getTime() > 0 ? loc.getTime() : System.currentTimeMillis()
         );
 
-        triggerBatchUpload();
-    }
-
-    private boolean check20MinuteCutoffViolation() {
-        long now = System.currentTimeMillis();
-        long oldestRecord = dbHelper.getOldestRecordTimestamp();
-        SharedPreferences prefs = getSharedPreferences("virat_prefs", Context.MODE_PRIVATE);
-        long lastSuccessfulSync = prefs.getLong("last_successful_sync", now);
-
-        if (oldestRecord > 0 && (now - oldestRecord > CUTOFF_20_MINUTES_MS)) {
-            Log.w(TAG, "20-minute buffer cutoff violated by oldest unsynced record (" + (now - oldestRecord) + "ms)");
-            return true;
-        }
-
-        if (dbHelper.getCount() > 0 && (now - lastSuccessfulSync > CUTOFF_20_MINUTES_MS)) {
-            Log.w(TAG, "20-minute buffer cutoff violated by last sync time (" + (now - lastSuccessfulSync) + "ms)");
-            return true;
-        }
-
-        return false;
-    }
-
-    private void executeCutoffAndLogout() {
-        Log.e(TAG, "EXECUTING 20-MINUTE CUTOFF: Purging queue and terminating session.");
-        dbHelper.purgeAll();
-
-        SharedPreferences prefs = getSharedPreferences("virat_prefs", Context.MODE_PRIVATE);
-        prefs.edit()
-                .remove("auth_token")
-                .putBoolean("session_force_logged_out", true)
-                .putString("lockout_reason", "Offline grace period (20 minutes) expired.")
-                .apply();
-
-        // Broadcast to Capacitor WebView / Next.js
-        Intent logoutIntent = new Intent("com.devfinity.viratcrm.FORCE_LOGOUT");
-        logoutIntent.putExtra("reason", "Offline grace period (20 minutes) expired.");
-        sendBroadcast(logoutIntent);
-
-        stopSelf();
-    }
-
-    private synchronized void triggerBatchUpload() {
-        scheduler.execute(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    if (wakeLock != null && !wakeLock.isHeld()) {
-                        try {
-                            wakeLock.acquire(30000L);
-                        } catch (Exception ignored) {}
-                    }
-
-                    SharedPreferences prefs = getSharedPreferences("virat_prefs", Context.MODE_PRIVATE);
-                    String token = prefs.getString("auth_token", null);
-
-                    if (token == null || token.isEmpty()) {
-                        Log.d(TAG, "No auth token in preferences, waiting for user session.");
-                        return;
-                    }
-
-                    List<LocationDatabaseHelper.QueueEntry> batch = dbHelper.getBatch(50);
-                    if (batch.isEmpty()) return;
-
-                    JSONArray arr = new JSONArray();
-                    final List<Long> ids = new ArrayList<>();
-                    for (LocationDatabaseHelper.QueueEntry entry : batch) {
-                        arr.put(entry.json);
-                        ids.add(entry.id);
-                    }
-
-                    JSONObject payload = new JSONObject();
-                    payload.put("locations", arr);
-
-                    URL url = new URL(SERVER_URL);
-                    HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                    conn.setRequestMethod("POST");
-                    conn.setRequestProperty("Content-Type", "application/json");
-                    conn.setRequestProperty("Authorization", "Bearer " + token);
-                    conn.setDoOutput(true);
-                    conn.setConnectTimeout(15000);
-                    conn.setReadTimeout(15000);
-
-                    byte[] out = payload.toString().getBytes("UTF-8");
-                    OutputStream os = conn.getOutputStream();
-                    os.write(out);
-                    os.close();
-
-                    int responseCode = conn.getResponseCode();
-                    if (responseCode >= 200 && responseCode < 300) {
-                        dbHelper.deleteBatch(ids);
-                        prefs.edit().putLong("last_successful_sync", System.currentTimeMillis()).apply();
-                        Log.d(TAG, "Synced " + ids.size() + " records to server successfully.");
-                    } else if (responseCode == 401) {
-                        Log.w(TAG, "Server returned 401 Unauthorized during batch sync (Cutoff triggered on server).");
-                        executeCutoffAndLogout();
-                    } else {
-                        Log.w(TAG, "Server responded with HTTP " + responseCode + " for location batch.");
-                    }
-                    conn.disconnect();
-                } catch (Exception e) {
-                    Log.w(TAG, "Batch upload network failure (queued offline): " + e.getMessage());
-                }
-            }
+        // Ping Redis immediately on movement if >5m since last ping, and check 100+ stage / 4h window
+        scheduler.execute(() -> {
+            sendTelemetryPing(loc);
+            evaluateSyncWindowAndFlush(false);
         });
+    }
+
+    private String getBaseApiUrl(SharedPreferences prefs) {
+        String custom = prefs.getString("api_base_url", null);
+        return (custom != null && !custom.isEmpty()) ? custom : DEFAULT_BASE_API_URL;
+    }
+
+    private Integer getBatteryLevel() {
+        try {
+            BatteryManager bm = (BatteryManager) getSystemService(Context.BATTERY_SERVICE);
+            if (bm != null) {
+                int level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                if (level >= 0 && level <= 100) return level;
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private void sendTelemetryPing(Location loc) {
+        try {
+            SharedPreferences prefs = getSharedPreferences(GpsDeadmanHelper.PREFS_NAME, Context.MODE_PRIVATE);
+            String token = prefs.getString(GpsDeadmanHelper.KEY_AUTH_TOKEN, null);
+            if (token == null || token.isEmpty()) return;
+
+            JSONObject payload = new JSONObject();
+            payload.put("lat", loc.getLatitude());
+            payload.put("lng", loc.getLongitude());
+            payload.put("accuracy", loc.hasAccuracy() ? loc.getAccuracy() : 10.0);
+            if (loc.hasBearing()) payload.put("heading", loc.getBearing());
+            if (loc.hasSpeed()) payload.put("speed", loc.getSpeed());
+            Integer battery = getBatteryLevel();
+            if (battery != null) payload.put("batteryLevel", battery);
+            payload.put("timestamp", loc.getTime() > 0 ? loc.getTime() : System.currentTimeMillis());
+
+            String pingUrl = getBaseApiUrl(prefs) + "/api/telemetry/ping";
+            HttpResponse res = postJson(pingUrl, token, payload);
+            if (res.code >= 200 && res.code < 300 && res.body != null) {
+                JSONObject json = new JSONObject(res.body);
+                if (json.has("serverTime") && json.has("nextSyncAt")) {
+                    long serverTime = json.getLong("serverTime");
+                    long nextSyncAt = json.getLong("nextSyncAt");
+                    long clockOffset = serverTime - System.currentTimeMillis();
+                    prefs.edit()
+                            .putLong(KEY_SERVER_CLOCK_OFFSET, clockOffset)
+                            .putLong(KEY_NEXT_SYNC_AT, nextSyncAt)
+                            .apply();
+                }
+            } else if (res.code == 401) {
+                Log.w(TAG, "Server returned 401 on /api/telemetry/ping.");
+                GpsDeadmanHelper.executeForceLogout(this);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Telemetry ping failed (non-fatal): " + e.getMessage());
+        }
+    }
+
+    private synchronized void evaluateSyncWindowAndFlush(boolean forcePunchOut) {
+        try {
+            SharedPreferences prefs = getSharedPreferences(GpsDeadmanHelper.PREFS_NAME, Context.MODE_PRIVATE);
+            String token = prefs.getString(GpsDeadmanHelper.KEY_AUTH_TOKEN, null);
+            if (token == null || token.isEmpty()) return;
+
+            long clockOffset = prefs.getLong(KEY_SERVER_CLOCK_OFFSET, 0L);
+            long adjustedNow = System.currentTimeMillis() + clockOffset;
+            long nextSyncAt = prefs.getLong(KEY_NEXT_SYNC_AT, 0L);
+            int queuedCount = dbHelper.getCount();
+
+            boolean inGlobalWindow = nextSyncAt > 0L && adjustedNow >= nextSyncAt;
+            if (forcePunchOut || inGlobalWindow) {
+                flushQueueToEndpoint(
+                        prefs,
+                        token,
+                        getBaseApiUrl(prefs) + "/api/location/batch-sync",
+                        forcePunchOut ? "punch_out" : "global_window"
+                );
+            } else if (queuedCount >= STAGE_THRESHOLD_POINTS) {
+                flushQueueToEndpoint(
+                        prefs,
+                        token,
+                        getBaseApiUrl(prefs) + "/api/location/stage",
+                        null
+                );
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Sync evaluation error: " + e.getMessage());
+        }
+    }
+
+    private void flushQueueToEndpoint(
+            SharedPreferences prefs,
+            String token,
+            String endpointUrl,
+            @Nullable String syncTrigger
+    ) {
+        try {
+            if (wakeLock != null && !wakeLock.isHeld()) {
+                try {
+                    wakeLock.acquire(30000L);
+                } catch (Exception ignored) {}
+            }
+
+            List<LocationDatabaseHelper.QueueEntry> batch = dbHelper.getBatch(250);
+            if (batch.isEmpty() && syncTrigger == null) return;
+
+            JSONArray arr = new JSONArray();
+            final List<Long> ids = new ArrayList<>();
+            for (LocationDatabaseHelper.QueueEntry entry : batch) {
+                arr.put(entry.json);
+                ids.add(entry.id);
+            }
+
+            JSONObject payload = new JSONObject();
+            payload.put("locations", arr);
+            if (syncTrigger != null) {
+                payload.put("syncTrigger", syncTrigger);
+            }
+
+            HttpResponse res = postJson(endpointUrl, token, payload);
+            if (res.code >= 200 && res.code < 300) {
+                if (!ids.isEmpty()) {
+                    dbHelper.deleteBatch(ids);
+                }
+                if (res.body != null) {
+                    JSONObject json = new JSONObject(res.body);
+                    if (json.has("serverTime") && json.has("nextSyncAt")) {
+                        long serverTime = json.getLong("serverTime");
+                        long nextSyncAt = json.getLong("nextSyncAt");
+                        prefs.edit()
+                                .putLong(KEY_SERVER_CLOCK_OFFSET, serverTime - System.currentTimeMillis())
+                                .putLong(KEY_NEXT_SYNC_AT, nextSyncAt)
+                                .putLong("last_successful_sync", serverTime)
+                                .apply();
+                    }
+                }
+                Log.d(TAG, "Flushed " + ids.size() + " points to " + endpointUrl);
+            } else if (res.code == 401) {
+                Log.w(TAG, "Server returned 401 on " + endpointUrl + "; triggering forceLogout.");
+                GpsDeadmanHelper.executeForceLogout(this);
+            } else {
+                Log.w(TAG, "HTTP " + res.code + " from " + endpointUrl);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Endpoint flush failure (queued offline): " + e.getMessage());
+        }
+    }
+
+    private static class HttpResponse {
+        final int code;
+        final String body;
+        HttpResponse(int code, String body) {
+            this.code = code;
+            this.body = body;
+        }
+    }
+
+    private HttpResponse postJson(String urlString, String token, JSONObject payload) throws Exception {
+        URL url = new URL(urlString);
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        try {
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("Authorization", "Bearer " + token);
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(15000);
+
+            byte[] out = payload.toString().getBytes("UTF-8");
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(out);
+            }
+
+            int responseCode = conn.getResponseCode();
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    responseCode >= 200 && responseCode < 400 ? conn.getInputStream() : conn.getErrorStream()
+            ))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    sb.append(line);
+                }
+            } catch (Exception ignored) {}
+            return new HttpResponse(responseCode, sb.toString());
+        } finally {
+            conn.disconnect();
+        }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         startInForeground();
+        if (intent != null && ACTION_FLUSH_BATCH.equals(intent.getAction())) {
+            scheduler.execute(() -> evaluateSyncWindowAndFlush(true));
+        }
         return START_STICKY;
     }
 

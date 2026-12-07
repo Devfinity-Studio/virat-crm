@@ -58,6 +58,7 @@ export const customers = createTable(
       table.longitude,
     ),
     branchIdx: index("customers_branch_idx").on(table.branchId),
+    createdByIdx: index("customers_created_by_idx").on(table.createdBy),
   }),
 );
 

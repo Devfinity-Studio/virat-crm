@@ -4,6 +4,7 @@ import {
   timestamp,
   integer,
   uuid,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { users } from "./users";
@@ -35,26 +36,33 @@ export const fieldSupportReports = createTable("field_support_reports", {
     .defaultNow()
     .notNull()
     .$onUpdate(() => new Date()),
-});
+}, (table) => [
+  index("field_support_reports_manager_id_idx").on(table.managerId),
+  index("field_support_reports_branch_id_idx").on(table.branchId),
+]);
 
-export const fieldSupportReportItems = createTable("field_support_report_items", {
-  id: varchar("id", { length: 128 })
-    .primaryKey()
-    .$defaultFn(() => crypto.randomUUID()),
-  reportId: varchar("report_id", { length: 128 })
-    .notNull()
-    .references(() => fieldSupportReports.id, { onDelete: "cascade" }),
-    
-  srName: varchar("sr_name", { length: 255 }),
-  orderNo: varchar("order_no", { length: 255 }),
-  customerName: varchar("customer_name", { length: 255 }),
-  product: varchar("product", { length: 255 }),
-  unit: varchar("unit", { length: 100 }),
-  advanceAmount: varchar("advance_amount", { length: 100 }),
-  adc: varchar("adc", { length: 100 }),
-  
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+export const fieldSupportReportItems = createTable(
+  "field_support_report_items",
+  {
+    id: varchar("id", { length: 128 })
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    reportId: varchar("report_id", { length: 128 })
+      .notNull()
+      .references(() => fieldSupportReports.id, { onDelete: "cascade" }),
+
+    srName: varchar("sr_name", { length: 255 }),
+    orderNo: varchar("order_no", { length: 255 }),
+    customerName: varchar("customer_name", { length: 255 }),
+    product: varchar("product", { length: 255 }),
+    unit: varchar("unit", { length: 100 }),
+    advanceAmount: varchar("advance_amount", { length: 100 }),
+    adc: varchar("adc", { length: 100 }),
+
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [index("field_support_report_items_report_id_idx").on(table.reportId)],
+);
 
 export const fieldSupportReportsRelations = relations(
   fieldSupportReports,

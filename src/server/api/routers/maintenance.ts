@@ -132,22 +132,22 @@ export const maintenanceRouter = createTRPCRouter({
         if (toArchive.length === 0) return { archivedCount: 0 };
         const ids = toArchive.map((s) => s.id);
 
-        // 2. Move to Archive in batches or one big SQL for performance
-        // We use a custom SQL to handle the JSON aggregation of items and replacements
-        for (const id of ids) {
-          await tx.execute(sql`
-            INSERT INTO "virat-crm_sales_archive" (original_id, branch_id, order_date, order_number, status, user_id, customer_name, invoice_amount, total_qty, details, created_at)
-            SELECT 
-              s.id, s.branch_id, s.order_date, s.order_number, s.status, s.user_id, s.customer_name, s.invoice_amount, s.total_qty,
-              json_build_object(
-                'items', (SELECT json_agg(i.*) FROM "virat-crm_sale_item" i WHERE i.sale_id = s.id),
-                'replacements', (SELECT json_agg(r.*) FROM "virat-crm_replacement" r WHERE r.original_sale_id = s.id)
-              ),
-              s.created_at
-            FROM "virat-crm_sale" s
-            WHERE s.id = ${id}
-          `);
-        }
+        // 2. Bulk set-based INSERT ... SELECT instead of per-ID loop
+        await tx.execute(sql`
+          INSERT INTO "virat-crm_sales_archive" (original_id, branch_id, order_date, order_number, status, user_id, customer_name, invoice_amount, total_qty, details, created_at)
+          SELECT 
+            s.id, s.branch_id, s.order_date, s.order_number, s.status, s.user_id, s.customer_name, s.invoice_amount, s.total_qty,
+            json_build_object(
+              'items', (SELECT json_agg(i.*) FROM "virat-crm_sale_item" i WHERE i.sale_id = s.id),
+              'replacements', (SELECT json_agg(r.*) FROM "virat-crm_replacement" r WHERE r.original_sale_id = s.id)
+            ),
+            s.created_at
+          FROM "virat-crm_sale" s
+          WHERE s.id IN (${sql.join(
+            ids.map((id) => sql`${id}`),
+            sql`, `,
+          )})
+        `);
 
         // 3. Delete originals (cascade might not be trusted for manual logic)
         await tx.delete(saleItems).where(inArray(saleItems.saleId, ids));

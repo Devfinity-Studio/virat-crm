@@ -57,6 +57,24 @@ export function TRPCReactProvider(props: { children: React.ReactNode }) {
             headers.set("x-trpc-source", "nextjs-react");
             return headers;
           },
+          fetch: async (url, options) => {
+            const res = await fetch(url, options);
+            if (res.status === 401 && typeof window !== "undefined") {
+              const cloned = res.clone();
+              void cloned
+                .text()
+                .then((bodyText) => {
+                  if (bodyText.includes("GPS_TIMEOUT_LOGOUT")) {
+                    localStorage.removeItem("virat_auth_token");
+                    if (!window.location.pathname.startsWith("/login")) {
+                      window.location.replace("/login?reason=GPS_TIMEOUT_LOGOUT");
+                    }
+                  }
+                })
+                .catch(() => null);
+            }
+            return res;
+          },
         }),
       ],
     }),
