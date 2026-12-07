@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
-import { ShieldCheck, User, AlertCircle, Loader2, ArrowRight, Eye, EyeOff, Building2, PhoneCall } from "lucide-react";
+import { ShieldCheck, User, AlertCircle, Loader2, ArrowRight, Eye, EyeOff, Building2, PhoneCall, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -281,6 +281,26 @@ function LoginContent() {
                     <ArrowRight className="h-5 w-5" />
                   </span>
                 )}
+              </Button>
+
+              <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-slate-200" />
+                <span className="mx-3 shrink-0 text-xs font-medium text-slate-400">
+                  New to Virat Bio?
+                </span>
+                <div className="flex-grow border-t border-slate-200" />
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                asChild
+                className="min-h-[50px] h-12 w-full rounded-xl border-slate-200 bg-white font-semibold text-slate-700 hover:bg-slate-50 hover:text-blue-700 transition-all"
+              >
+                <Link href="/signup" className="flex items-center justify-center gap-2">
+                  <UserPlus className="h-4 w-4 text-emerald-600" />
+                  <span>New Employee? Sign Up</span>
+                </Link>
               </Button>
             </form>
           </div>
