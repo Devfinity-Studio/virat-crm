@@ -28,7 +28,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Printer } from "lucide-react";
+import { Printer, Download } from "lucide-react";
+import ExcelJS from "exceljs";
+import { saveAs } from "file-saver";
+import { toast } from "sonner";
 import { PrintReportDialog } from "./PrintReportDialog";
 import { TimeSlabHistory } from "./TimeSlabHistory";
 import { useState, useEffect } from "react";
@@ -47,6 +50,67 @@ export function ReportList({ isManager = false, isAdmin = false }: ReportListPro
   const [printEmployeeName, setPrintEmployeeName] = useState<string>("");
   const [defaultPrintDate, setDefaultPrintDate] = useState<string>("");
   const [isPrintDialogOpen, setIsPrintDialogOpen] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const handleDownloadReports = async (rows: any[], fileBaseName: string) => {
+    if (!rows || rows.length === 0) {
+      toast.error("No daily reports available to download");
+      return;
+    }
+    try {
+      setIsDownloading(true);
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("Daily Reports");
+      ws.columns = [
+        { header: "Report ID", key: "id", width: 12 },
+        { header: "Report Date", key: "reportDate", width: 14 },
+        { header: "Employee", key: "employee", width: 22 },
+        { header: "E-Code", key: "employeeCode", width: 14 },
+        { header: "Branch", key: "branch", width: 18 },
+        { header: "Customer", key: "customer", width: 22 },
+        { header: "Report Narrative", key: "content", width: 55 },
+        { header: "Submitted At", key: "createdAt", width: 20 },
+      ];
+      const headerRow = ws.getRow(1);
+      headerRow.font = { bold: true };
+      headerRow.eachCell((cell) => {
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "FFE2E8F0" },
+        };
+      });
+      for (const r of rows) {
+        ws.addRow({
+          id: r.id,
+          reportDate: r.reportDate
+            ? format(new Date(r.reportDate), "yyyy-MM-dd")
+            : "",
+          employee: r.user
+            ? `${r.user.firstName ?? ""} ${r.user.lastName ?? ""}`.trim()
+            : "",
+          employeeCode: r.user?.employeeCode ?? "",
+          branch: r.branch?.name ?? "",
+          customer: r.customer?.name ?? "",
+          content: r.content ?? "",
+          createdAt: r.createdAt
+            ? format(new Date(r.createdAt), "yyyy-MM-dd hh:mm a")
+            : "",
+        });
+      }
+      const buffer = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      saveAs(blob, `${fileBaseName}.xlsx`);
+      toast.success("Daily reports downloaded");
+    } catch {
+      toast.error("Failed to download daily reports");
+    } finally {
+      setIsDownloading(false);
+    }
+  };
 
   const { data: me } = api.users.getMe.useQuery();
   const { data: usersForPrint } = api.users.getUsersForDropdown.useQuery(undefined, {
@@ -267,26 +331,73 @@ export function ReportList({ isManager = false, isAdmin = false }: ReportListPro
               <Printer className="h-4 w-4" />
               Print
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-[52px] rounded-xl gap-2 font-bold border-2 border-slate-200 bg-white shadow-[0_4px_0_0_rgba(226,232,240,1)] hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+              disabled={isDownloading || !filteredReports?.length}
+              onClick={() => {
+                const targetRows = printEmployeeId
+                  ? (filteredReports ?? []).filter(
+                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                      (r: any) =>
+                        (r.user?.id ?? r.userId) === printEmployeeId,
+                    )
+                  : (filteredReports ?? []);
+                const today = new Date().toLocaleDateString("en-CA", {
+                  timeZone: "Asia/Kolkata",
+                });
+                void handleDownloadReports(
+                  targetRows,
+                  `Daily_Reports_${today}`,
+                );
+              }}
+              title="Download daily reports as Excel"
+            >
+              <Download className="h-4 w-4 text-emerald-600" />
+              Download
+            </Button>
           </div>
         )}
 
         {!isManager && !isAdmin && me && (
-          <Button 
-            className="h-[52px] rounded-xl gap-2 font-bold shadow-[0_4px_0_0_rgba(15,23,42,1)] bg-slate-900 text-white hover:bg-slate-800"
-            onClick={() => {
-              setPrintEmployeeId(me.id);
-              setPrintEmployeeName(`${me.firstName ?? ""} ${me.lastName ?? ""}`.trim() || "My Report");
-              setDefaultPrintDate(
-                new Date().toLocaleDateString("en-CA", {
+          <div className="flex gap-2">
+            <Button 
+              className="h-[52px] rounded-xl gap-2 font-bold shadow-[0_4px_0_0_rgba(15,23,42,1)] bg-slate-900 text-white hover:bg-slate-800"
+              onClick={() => {
+                setPrintEmployeeId(me.id);
+                setPrintEmployeeName(`${me.firstName ?? ""} ${me.lastName ?? ""}`.trim() || "My Report");
+                setDefaultPrintDate(
+                  new Date().toLocaleDateString("en-CA", {
+                    timeZone: "Asia/Kolkata",
+                  }),
+                );
+                setIsPrintDialogOpen(true);
+              }}
+            >
+              <Printer className="h-4 w-4" />
+              Print My Reports
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-[52px] rounded-xl gap-2 font-bold border-2 border-slate-200 bg-white shadow-[0_4px_0_0_rgba(226,232,240,1)] hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+              disabled={isDownloading || !filteredReports?.length}
+              onClick={() => {
+                const today = new Date().toLocaleDateString("en-CA", {
                   timeZone: "Asia/Kolkata",
-                }),
-              );
-              setIsPrintDialogOpen(true);
-            }}
-          >
-            <Printer className="h-4 w-4" />
-            Print My Reports
-          </Button>
+                });
+                void handleDownloadReports(
+                  filteredReports ?? [],
+                  `My_Daily_Reports_${today}`,
+                );
+              }}
+              title="Download my daily reports as Excel"
+            >
+              <Download className="h-4 w-4 text-emerald-600" />
+              Download
+            </Button>
+          </div>
         )}
       </div>
 
@@ -412,6 +523,27 @@ export function ReportList({ isManager = false, isAdmin = false }: ReportListPro
                           >
                             <Printer className="h-3.5 w-3.5 text-blue-600" />
                             <span>Print Report</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isDownloading}
+                            onClick={() => {
+                              const emp = report.user
+                                ? `${report.user.firstName ?? ""}_${report.user.lastName ?? ""}`.trim()
+                                : "Employee";
+                              const dt = report.reportDate
+                                ? format(new Date(report.reportDate), "yyyy-MM-dd")
+                                : "report";
+                              void handleDownloadReports(
+                                [report],
+                                `Daily_Report_${emp}_${dt}`,
+                              );
+                            }}
+                            className="flex items-center gap-1.5 rounded-lg border-2 border-slate-200 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 transition-colors shadow-sm disabled:opacity-50"
+                            title="Download this daily report as Excel"
+                          >
+                            <Download className="h-3.5 w-3.5 text-emerald-600" />
+                            <span>Download</span>
                           </button>
                           <button
                             type="button"

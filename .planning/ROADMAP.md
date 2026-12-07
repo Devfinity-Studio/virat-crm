@@ -107,3 +107,15 @@ Plans:
 - [x] 63-01-PLAN.md — Schema, Neon DDL & Combi-Pack BOM Service
 - [x] 63-02-PLAN.md — BOM Inventory Deduction, Product Master API & BPS Aggregation Engine
 - [x] 63-03-PLAN.md — Product Master Combi-BOM UI, BPS Matrix Dashboard & Excel Export
+
+### Phase 64: Employee & E-Code Bulk Seeding from SRs Excel Workbook
+
+**Goal:** Parse the `SRs ` sheet from the user's Excel workbook (`.xlsx`) to extract employee names, E-Codes, roles, and reporting manager hierarchy for the Ahmedabad branch (without adding any fabricated entries), hash the common initial password (`EMP001`) with bcrypt, and provide both a repeatable `.xlsx` importer in User Management and idempotent Neon seeding (`dev` & `production`).
+**Requirements**: EMP-SEED-01, EMP-SEED-02
+**Depends on:** Phase 63
+**Plans:** 2 plans
+
+Plans:
+
+- [x] 64-01-PLAN.md — SRs Excel Employee Parser, Seeder Script & Unit Tests
+- [x] 64-02-PLAN.md — Seed Neon (Dev & Prod) & Add Admin SRs Bulk Import Procedure
