@@ -29,11 +29,21 @@ type Product = {
   name: string;
   sku: string;
   price: string;
+  discPrice?: string | null;
+  bulkPrice?: string | null;
+  productType?: string;
+  unitLabel?: string | null;
   category?: string | null;
   brand?: string | null;
   hsnCode?: string | null;
   minThreshold?: number | null;
   pointsPerQty?: string | null;
+  components?: {
+    componentProductId: number;
+    quantityPerPack: number;
+    componentName?: string;
+    componentSku?: string;
+  }[];
 };
 
 export default function ProductsPage() {
@@ -61,10 +71,17 @@ export default function ProductsPage() {
     brand: "",
     category: "",
     price: "",
+    discPrice: "",
+    bulkPrice: "",
+    productType: "single" as "single" | "plant" | "combo",
+    unitLabel: "",
     pointsPerQty: "",
     minThreshold: "",
     hsnCode: "",
   });
+  const [editBomComponents, setEditBomComponents] = useState<
+    { componentProductId: number; quantityPerPack: number }[]
+  >([]);
 
   const isManagerOrAdmin =
     user?.role === "Admin" ||
@@ -90,10 +107,21 @@ export default function ProductsPage() {
       brand: p.brand || "",
       category: p.category || "",
       price: p.price || "0",
+      discPrice: p.discPrice || "",
+      bulkPrice: p.bulkPrice || "",
+      productType:
+        (p.productType as "single" | "plant" | "combo" | undefined) || "single",
+      unitLabel: p.unitLabel || "",
       pointsPerQty: p.pointsPerQty || "0",
       minThreshold: p.minThreshold?.toString() || "10",
       hsnCode: p.hsnCode || "",
     });
+    setEditBomComponents(
+      p.components?.map((c) => ({
+        componentProductId: c.componentProductId,
+        quantityPerPack: c.quantityPerPack,
+      })) ?? [],
+    );
   };
 
   const handleUpdateSubmit = (e: React.FormEvent) => {
@@ -117,8 +145,16 @@ export default function ProductsPage() {
       category: editForm.category.trim() || undefined,
       hsnCode: editForm.hsnCode.trim() || undefined,
       price: priceNum,
+      discPrice: editForm.discPrice ? parseFloat(editForm.discPrice) : null,
+      bulkPrice: editForm.bulkPrice ? parseFloat(editForm.bulkPrice) : null,
+      productType: editForm.productType,
+      unitLabel: editForm.unitLabel.trim() || null,
       pointsPerQty: editForm.pointsPerQty ? parseFloat(editForm.pointsPerQty) : 0,
       minThreshold: editForm.minThreshold ? parseInt(editForm.minThreshold, 10) : 10,
+      components:
+        editForm.productType === "combo"
+          ? editBomComponents.filter((c) => c.componentProductId > 0)
+          : [],
     });
   };
 
@@ -685,6 +721,157 @@ export default function ProductsPage() {
                       />
                     </div>
                   </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-bold text-slate-700">
+                        Product Classification
+                      </Label>
+                      <select
+                        value={editForm.productType}
+                        onChange={(e) =>
+                          setEditForm({
+                            ...editForm,
+                            productType: e.target.value as "single" | "plant" | "combo",
+                          })
+                        }
+                        className="h-10 w-full rounded-xl border border-input bg-white px-3 text-sm"
+                      >
+                        <option value="single">Single Product</option>
+                        <option value="plant">Plant Variety</option>
+                        <option value="combo">Combination Pack (BOM)</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-bold text-slate-700">
+                        Unit Label
+                      </Label>
+                      <Input
+                        value={editForm.unitLabel}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, unitLabel: e.target.value })
+                        }
+                        placeholder="e.g. 1 Ltr / 25 Kg"
+                        className="h-10 rounded-xl"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-bold text-slate-700">
+                        Disc Tier Price (₹)
+                      </Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={editForm.discPrice}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, discPrice: e.target.value })
+                        }
+                        className="h-10 rounded-xl"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-bold text-slate-700">
+                        Bulk Tier Price (₹)
+                      </Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={editForm.bulkPrice}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, bulkPrice: e.target.value })
+                        }
+                        className="h-10 rounded-xl"
+                      />
+                    </div>
+                  </div>
+
+                  {editForm.productType === "combo" && (
+                    <div className="space-y-2 rounded-xl border border-blue-100 bg-blue-50/40 p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-blue-900">
+                          Combi-Pack Physical Components (BOM)
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setEditBomComponents([
+                              ...editBomComponents,
+                              { componentProductId: 0, quantityPerPack: 1 },
+                            ])
+                          }
+                          className="h-7 px-2 text-xs"
+                        >
+                          <Plus className="mr-1 h-3 w-3" /> Add Item
+                        </Button>
+                      </div>
+                      {editBomComponents.map((comp, idx) => (
+                        <div key={idx} className="flex items-center gap-2">
+                          <select
+                            value={comp.componentProductId}
+                            onChange={(e) => {
+                              const next = [...editBomComponents];
+                              next[idx] = {
+                                ...comp,
+                                componentProductId: Number(e.target.value),
+                              };
+                              setEditBomComponents(next);
+                            }}
+                            className="h-9 flex-1 rounded-md border border-slate-200 bg-white px-2 text-xs"
+                          >
+                            <option value={0}>Select physical SKU...</option>
+                            {products
+                              .filter(
+                                (p) =>
+                                  p.id !== editingProduct.id &&
+                                  p.productType !== "combo",
+                              )
+                              .map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name} ({p.sku})
+                                </option>
+                              ))}
+                          </select>
+                          <Input
+                            type="number"
+                            min="1"
+                            value={comp.quantityPerPack}
+                            onChange={(e) => {
+                              const next = [...editBomComponents];
+                              next[idx] = {
+                                ...comp,
+                                quantityPerPack: Math.max(
+                                  1,
+                                  Number(e.target.value),
+                                ),
+                              };
+                              setEditBomComponents(next);
+                            }}
+                            className="h-9 w-20 bg-white text-right text-xs"
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              setEditBomComponents(
+                                editBomComponents.filter((_, i) => i !== idx),
+                              )
+                            }
+                            className="h-9 px-2 text-red-500"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
                     <Button

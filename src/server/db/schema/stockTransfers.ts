@@ -6,6 +6,7 @@ import {
   timestamp,
   uuid,
   jsonb,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { branches } from "./branches";
@@ -42,7 +43,13 @@ export const stockTransfers = createTable("stock_transfer", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).$onUpdate(
     () => new Date(),
   ),
-});
+}, (table) => [
+  index("stock_transfer_approved_by_id_idx").on(table.approvedById),
+  index("stock_transfer_from_branch_id_idx").on(table.fromBranchId),
+  index("stock_transfer_received_by_id_idx").on(table.receivedById),
+  index("stock_transfer_requested_by_id_idx").on(table.requestedById),
+  index("stock_transfer_to_branch_id_idx").on(table.toBranchId),
+]);
 
 export const stockTransfersRelations = relations(stockTransfers, ({ one }) => ({
   fromBranch: one(branches, {

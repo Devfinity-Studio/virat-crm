@@ -1,11 +1,16 @@
 import { z } from "zod";
 import { createTRPCRouter, featureProtectedProcedure } from "@/server/api/trpc";
-import { users } from "@/server/db/schema/users";
-import { employeeTrackingStatus } from "@/server/db/schema/employeeTrackingStatus";
-import { employeeLocations } from "@/server/db/schema/employeeLocations";
-import { eq } from "drizzle-orm";
-import { notifyAdmins } from "@/server/lib/monitoring";
+import {
+  ACTIVE_FIELD_USERS_KEY,
+  LOCATION_TTL_SECONDS,
+  type LiveLocationPayload,
+  getRedisClient,
+  userLocationKey,
+} from "@/lib/redis";
 
+/**
+ * Heartbeat router updated to refresh Upstash Redis TTL (zero Neon hot writes).
+ */
 export const heartbeatRouter = createTRPCRouter({
   pulse: featureProtectedProcedure("workforce")
     .meta({
@@ -31,57 +36,56 @@ export const heartbeatRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const { db, dbUser } = ctx;
+      const { dbUser } = ctx;
+      const redis = getRedisClient();
 
-      const latitude = input.lat ? parseFloat(input.lat) : undefined;
-      const longitude = input.lng ? parseFloat(input.lng) : undefined;
+      if (redis) {
+        const key = userLocationKey(dbUser.id);
+        const existing = await redis.get<LiveLocationPayload>(key).catch(() => null);
+        const parsedLat = input.lat ? parseFloat(input.lat) : null;
+        const parsedLng = input.lng ? parseFloat(input.lng) : null;
 
-      await db
-        .update(users)
-        .set({
-          lastActiveAt: new Date(),
-          lastLat: input.lat,
-          lastLng: input.lng,
-          connectivityStatus: input.status,
-        })
-        .where(eq(users.id, dbUser.id));
+        if (input.status === "No GPS" || input.status === "Offline") {
+          await redis
+            .pipeline()
+            .del(key)
+            .srem(ACTIVE_FIELD_USERS_KEY, dbUser.id)
+            .exec()
+            .catch(() => null);
+        } else {
+          const payload: LiveLocationPayload = {
+            userId: dbUser.id,
+            firstName: dbUser.firstName,
+            lastName: dbUser.lastName,
+            employeeCode: dbUser.employeeCode ?? null,
+            email: dbUser.email,
+            profilePhoto: dbUser.profilePhoto ?? null,
+            role: dbUser.role,
+            branchId:
+              dbUser.branchId !== null && dbUser.branchId !== undefined
+                ? String(dbUser.branchId)
+                : null,
+            lat: parsedLat !== null && !Number.isNaN(parsedLat) ? parsedLat : existing?.lat ?? null,
+            lng: parsedLng !== null && !Number.isNaN(parsedLng) ? parsedLng : existing?.lng ?? null,
+            accuracy: existing?.accuracy ?? 10,
+            heading: existing?.heading ?? null,
+            speed: existing?.speed ?? null,
+            timestamp: Date.now(),
+            gpsPending: false,
+            locationPermissionStatus: "ALWAYS",
+            isOnline: true,
+            isLockedOut: false,
+            lockoutReason: null,
+            statusBadge: "ONLINE_TRACKING",
+          };
 
-      await db
-        .insert(employeeTrackingStatus)
-        .values({
-          employeeId: dbUser.id,
-          lastLatitude: latitude,
-          lastLongitude: longitude,
-          lastUpdatedAt: new Date(),
-          isOnline: input.status !== "Offline",
-          locationPermissionStatus: input.status === "No GPS" ? "DISABLED" : "ALWAYS",
-        })
-        .onConflictDoUpdate({
-          target: employeeTrackingStatus.employeeId,
-          set: {
-            lastLatitude: latitude,
-            lastLongitude: longitude,
-            lastUpdatedAt: new Date(),
-            isOnline: input.status !== "Offline",
-            locationPermissionStatus: input.status === "No GPS" ? "DISABLED" : "ALWAYS",
-          },
-        });
-
-      if (latitude !== undefined && longitude !== undefined && !isNaN(latitude) && !isNaN(longitude)) {
-        await db.insert(employeeLocations).values({
-          employeeId: dbUser.id,
-          latitude,
-          longitude,
-          accuracy: 10,
-          recordedAt: new Date(),
-        });
-      }
-
-      if (input.status === "No GPS") {
-        await notifyAdmins(
-          "GPS Violation Alert",
-          `${dbUser.firstName} ${dbUser.lastName} (${dbUser.employeeCode}) has disabled their device's GPS!`,
-        );
+          await redis
+            .pipeline()
+            .set(key, payload, { ex: LOCATION_TTL_SECONDS })
+            .sadd(ACTIVE_FIELD_USERS_KEY, dbUser.id)
+            .exec()
+            .catch(() => null);
+        }
       }
 
       return { success: true };

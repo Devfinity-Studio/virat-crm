@@ -343,30 +343,29 @@ class LocationEngine {
     }
 
     try {
-      const res = await fetch("/api/location/batch-sync", {
+      const res = await fetch("/api/telemetry/ping", {
         method: "POST",
         headers,
         body: JSON.stringify({
-          locations: [
-            {
-              latitude: pos.latitude,
-              longitude: pos.longitude,
-              accuracy: pos.accuracy,
-              heading: pos.heading,
-              speed: pos.speed,
-              isOfflineSynced: false,
-              recordedAt: pos.recordedAt.toISOString(),
-            },
-          ],
+          lat: pos.latitude,
+          lng: pos.longitude,
+          accuracy: pos.accuracy,
+          heading: pos.heading,
+          speed: pos.speed,
+          timestamp: pos.recordedAt.getTime(),
         }),
         keepalive: true,
       });
 
+      if (res.status === 401) {
+        return;
+      }
+
       if (!res.ok) {
-        throw new Error(`Persist checkpoint failed: ${res.status}`);
+        throw new Error(`Telemetry ping failed: ${res.status}`);
       }
     } catch (err) {
-      console.warn("Failed to persist location checkpoint, queuing offline:", err);
+      console.warn("Failed to send telemetry ping, queuing offline:", err);
       setOfflineStartedAt(Date.now());
       this.callbacks.onOfflineStatusChange?.(true);
       await enqueueLocation({

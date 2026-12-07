@@ -7,7 +7,9 @@ export type AuditEventType =
   | "LOGOUT"
   | "LOCATION_ALERT"
   | "SYSTEM_ERROR"
-  | "DEVELOPER_ACTION";
+  | "DEVELOPER_ACTION"
+  | "SIGNUP_REQUEST"
+  | "USER_MANAGEMENT";
 
 export type AuditStatus = "SUCCESS" | "FAILURE" | "WARNING" | "INFO";
 

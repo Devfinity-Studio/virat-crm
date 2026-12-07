@@ -6,50 +6,149 @@ import {
   publicProcedure,
 } from "@/server/api/trpc";
 import { TRPCError } from "@trpc/server";
-import { users } from "@/server/db/schema/users";
+import { users, userManagers, signupRequests } from "@/server/db/schema";
 import { roles } from "@/server/db/schema/roles";
-import { rolePermissions } from "@/server/db/schema/rolePermissions";
-import { eq, or, sql, desc, like, and, ne } from "drizzle-orm";
+import { branches } from "@/server/db/schema/branches";
+import { eq, or, sql, desc, like, and, ne, inArray } from "drizzle-orm";
+import { getCachedRolePermission } from "@/server/lib/config-cache";
 import bcrypt from "bcryptjs";
 import {
   calculateNextEmployeeCode,
+  provisionEmployeeUser,
   syncUserManagers,
 } from "@/server/lib/services/userService";
 import { logSystemEvent } from "@/server/lib/audit-logger";
+import { notifyAdmins } from "@/server/lib/monitoring";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { r2Client, BUCKET_NAME } from "@/server/lib/r2";
+
+const REQUIRED_SIGNUP_DOCS = [
+  "10th marksheet",
+  "12th marksheet",
+  "character certificate",
+  "stamp papers",
+  "requirement form",
+] as const;
 
 export const usersRouter = createTRPCRouter({
+  getPublicSignupOptions: publicProcedure.query(async ({ ctx }) => {
+    const [activeBranches, allRoles, activeManagers] = await Promise.all([
+      ctx.db.query.branches.findMany({
+        where: eq(branches.isActive, true),
+        columns: { id: true, name: true },
+        orderBy: (b, { asc }) => [asc(b.name)],
+      }),
+      ctx.db.query.roles.findMany({
+        where: ne(roles.name, "Developer"),
+        columns: { name: true, codeSeries: true },
+      }),
+      ctx.db.query.users.findMany({
+        where: and(
+          eq(users.isActive, true),
+          ne(users.role, "Developer"),
+          inArray(users.role, ["Admin", "Manager", "Branch Manager"]),
+        ),
+        columns: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          branchId: true,
+        },
+      }),
+    ]);
+
+    return {
+      branches: activeBranches,
+      roles: allRoles,
+      managers: activeManagers,
+    };
+  }),
+
+  checkSignupEmployeeCodeAvailable: publicProcedure
+    .input(z.object({ employeeCode: z.string().min(2) }))
+    .query(async ({ ctx, input }) => {
+      const code = input.employeeCode.trim();
+      const [existingUser, existingPending] = await Promise.all([
+        ctx.db.query.users.findFirst({
+          where: sql`lower(${users.employeeCode}) = lower(${code})`,
+          columns: { id: true },
+        }),
+        ctx.db.query.signupRequests.findFirst({
+          where: and(
+            eq(signupRequests.status, "Pending"),
+            sql`lower(${signupRequests.requestedEmployeeCode}) = lower(${code})`,
+          ),
+          columns: { id: true },
+        }),
+      ]);
+
+      return { available: !existingUser && !existingPending };
+    }),
+
   signup: publicProcedure
     .input(
       z.object({
         firstName: z.string().min(2),
         lastName: z.string().min(2),
-        email: z.string().email(),
-        employeeCode: z.string().min(3).optional(),
         fatherName: z.string().optional(),
-        joiningDate: z.date().optional(),
-        dob: z.date().optional(),
-        bloodGroup: z.string().optional(),
+        email: z.string().email(),
+        employeeCode: z.string().min(2).optional(),
+        password: z.string().min(6),
+        joiningDate: z.coerce.date().optional(),
+        dob: z.coerce.date().optional(),
+        bloodGroup: z.string().min(1),
+        role: z.string().min(2).max(64).default("Employee"),
         joiningRole: z.string().optional(),
-        promotionDate: z.date().optional(),
-                password: z.string().min(6),
-        profilePhoto: z.string().optional(),
-        documents: z.array(z.object({
-          name: z.string(),
-          url: z.string(),
-          key: z.string(),
-          mimeType: z.string().optional(),
-          size: z.number().optional()
-        })).optional(),
         branchId: z.number(),
+        managerIds: z.array(z.string().uuid()).optional().default([]),
+        profilePhoto: z.string().optional(),
+        documents: z
+          .array(
+            z.object({
+              name: z.string(),
+              url: z.string(),
+              key: z.string(),
+              mimeType: z.string().optional(),
+              size: z.number().optional(),
+            }),
+          )
+          .default([]),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      // Check if user already exists
+      if (input.role === "Developer") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Developer accounts cannot be created via public signup.",
+        });
+      }
+
+      const providedDocs = input.documents.map((d) =>
+        d.name.toLowerCase().trim(),
+      );
+      const hasAllDocs = REQUIRED_SIGNUP_DOCS.every((reqDoc) =>
+        providedDocs.includes(reqDoc),
+      );
+      if (!hasAllDocs) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Please upload all 5 required onboarding documents.",
+        });
+      }
+
+      const normalizedEmail = input.email.trim();
+      const trimmedCode = input.employeeCode?.trim() || null;
+
+      // Check duplicates against BOTH active users and existing Pending signup requests
       const existingUser = await ctx.db.query.users.findFirst({
-        where: or(
-          eq(users.email, input.email),
-          eq(users.employeeCode, input.employeeCode || ""),
-        ),
+        where: trimmedCode
+          ? or(
+              sql`lower(${users.email}) = lower(${normalizedEmail})`,
+              sql`lower(${users.employeeCode}) = lower(${trimmedCode})`,
+            )
+          : sql`lower(${users.email}) = lower(${normalizedEmail})`,
+        columns: { id: true },
       });
 
       if (existingUser) {
@@ -59,38 +158,73 @@ export const usersRouter = createTRPCRouter({
         });
       }
 
-      // Max active users license limit check
-      const activeUserCountResult = await ctx.db
-        .select({ count: sql<number>`count(*)` })
-        .from(users)
-        .where(eq(users.isActive, true));
-      const activeUserCount = activeUserCountResult[0]?.count ?? 0;
-      if (activeUserCount >= ctx.settings.maxUsers) {
+      const existingPending = await ctx.db.query.signupRequests.findFirst({
+        where: and(
+          eq(signupRequests.status, "Pending"),
+          trimmedCode
+            ? or(
+                sql`lower(${signupRequests.email}) = lower(${normalizedEmail})`,
+                sql`lower(${signupRequests.requestedEmployeeCode}) = lower(${trimmedCode})`,
+              )
+            : sql`lower(${signupRequests.email}) = lower(${normalizedEmail})`,
+        ),
+        columns: { id: true },
+      });
+
+      if (existingPending) {
         throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: `Maximum active user limit (${ctx.settings.maxUsers}) has been reached. Contact System Developer to upgrade your license.`,
+          code: "CONFLICT",
+          message:
+            "A signup request with this email or employee code is already pending Admin approval.",
         });
       }
 
-      const hashedPassword = await bcrypt.hash(input.password, 10);
+      const passwordHash = await bcrypt.hash(input.password, 10);
 
-      const [newUser] = await ctx.db
-        .insert(users)
+      const [createdRequest] = await ctx.db
+        .insert(signupRequests)
         .values({
-          firstName: input.firstName,
-          lastName: input.lastName,
-          email: input.email,
-          employeeCode: input.employeeCode ?? ("EMP-" + Math.floor(1000 + Math.random() * 9000).toString()),
-          password: hashedPassword,
-          role: "Employee", // Default role for self-signup
+          firstName: input.firstName.trim(),
+          lastName: input.lastName.trim(),
+          fatherName: input.fatherName?.trim() || null,
+          email: normalizedEmail,
+          passwordHash,
+          requestedRole: input.role,
+          joiningRole: input.joiningRole ?? input.role,
+          joiningDate: input.joiningDate ?? new Date(),
+          ...(input.dob
+            ? { dob: input.dob.toISOString().split("T")[0] }
+            : {}),
+          bloodGroup: input.bloodGroup,
           branchId: input.branchId,
-          isActive: true,
+          managerIds: input.managerIds ?? [],
+          requestedEmployeeCode: trimmedCode,
+          profilePhoto: input.profilePhoto || null,
+          documents: input.documents,
+          status: "Pending",
         })
-                .returning();
+        .returning({ id: signupRequests.id });
+
+      await notifyAdmins(
+        "New Employee Signup Request",
+        `${input.firstName} ${input.lastName} (${normalizedEmail}) submitted a signup request for approval.`,
+      ).catch(() => null);
+
+      await logSystemEvent({
+        eventType: "SIGNUP_REQUEST",
+        action: "Employee Signup Submitted for Approval",
+        status: "INFO",
+        userName: `${input.firstName} ${input.lastName}`,
+        userEmail: normalizedEmail,
+        userRole: input.role,
+        employeeCode: trimmedCode ?? undefined,
+        details: "Pending Admin approval in User Management",
+      }).catch(() => null);
 
       return {
         success: true,
-        userId: newUser?.id,
+        pendingApproval: true,
+        requestId: createdRequest?.id,
       };
     }),
 
@@ -192,21 +326,26 @@ export const usersRouter = createTRPCRouter({
   }),
 
   getMe: protectedProcedure.query(async ({ ctx }) => {
-    // In our new system, ctx.dbUser is already fetched in the context
-    // We can just return it with calculated permissions
-    // Fetch managers for the current user since trpc.ts doesn't populate it
-    const currentUserWithManagers = await ctx.db.query.users.findFirst({
-      where: eq(users.id, ctx.dbUser.id),
+    // ctx.dbUser is already fetched in context without password; only fetch manager links
+    const managerLinks = await ctx.db.query.userManagers.findMany({
+      where: eq(userManagers.userId, ctx.dbUser.id),
       with: {
-        managers: {
-          with: { manager: true },
+        manager: {
+          columns: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            employeeCode: true,
+            role: true,
+          },
         },
       },
     });
 
     return {
       ...ctx.dbUser,
-      managers: currentUserWithManagers?.managers ?? [],
+      managers: managerLinks,
       permissions: {
         isManager:
           ctx.dbUser.role === "Manager" ||
@@ -373,19 +512,15 @@ export const usersRouter = createTRPCRouter({
         });
       }
 
-      // Check if user's role has permission to add employee without documents
-      const bypassDocsPerm = await ctx.db.query.rolePermissions.findFirst({
-        where: and(
-          eq(rolePermissions.role, ctx.dbUser.role),
-          eq(rolePermissions.featureKey, "add-employee-without-docs"),
-        ),
-      });
-
+      // Check if user's role has permission to add employee without documents (Redis cached)
       const canBypassDocs =
         ctx.dbUser.role === "Developer" ||
-        (bypassDocsPerm !== undefined
-          ? bypassDocsPerm.isEnabled
-          : ctx.dbUser.role === "Admin");
+        ctx.dbUser.role === "Admin" ||
+        (await getCachedRolePermission(
+          ctx.db,
+          ctx.dbUser.role,
+          "add-employee-without-docs",
+        ));
 
       if (!canBypassDocs) {
         const required = [
@@ -408,109 +543,26 @@ export const usersRouter = createTRPCRouter({
         }
       }
 
-      // Max active users license limit check
-      const activeUserCountResult = await ctx.db
-        .select({ count: sql<number>`count(*)` })
-        .from(users)
-        .where(eq(users.isActive, true));
-      const activeUserCount = activeUserCountResult[0]?.count ?? 0;
-      if (activeUserCount >= ctx.settings.maxUsers) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: `Maximum active user limit (${ctx.settings.maxUsers}) has been reached. Contact System Developer to upgrade your license.`,
-        });
-      }
-
-      // Check if user with this email already exists
-      const existingEmail = await ctx.db.query.users.findFirst({
-        where: sql`lower(${users.email}) = lower(${input.email.trim()})`,
-      });
-      if (existingEmail) {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: `User with email "${input.email}" already exists.`,
-        });
-      }
-
       const hashedPassword = await bcrypt.hash(input.password, 10);
 
-      // Validate manual employee code or auto-generate sequentially
-      let finalEmployeeCode = input.employeeCode?.trim();
-      if (finalEmployeeCode) {
-        const existingCode = await ctx.db.query.users.findFirst({
-          where: sql`lower(${users.employeeCode}) = lower(${finalEmployeeCode})`,
-        });
-        if (existingCode) {
-          throw new TRPCError({
-            code: "CONFLICT",
-            message: `Employee code "${finalEmployeeCode}" is already in use by ${existingCode.firstName} ${existingCode.lastName}. Please choose a different code.`,
-          });
-        }
-      } else {
-        const roleData = await ctx.db.query.roles.findFirst({
-          where: eq(roles.name, input.role)
-        });
-        const series = roleData?.codeSeries;
-        if (series) {
-          const latestUsers = await ctx.db.query.users.findMany({
-            where: like(users.employeeCode, `${series}%`),
-            orderBy: [desc(users.employeeCode)],
-            limit: 100
-          });
-          
-          let maxNum = 0;
-          for (const u of latestUsers) {
-            const numPart = u.employeeCode.replace(series, '');
-            const parsed = parseInt(numPart, 10);
-            if (!isNaN(parsed) && parsed > maxNum) {
-              maxNum = parsed;
-            }
-          }
-          finalEmployeeCode = `${series}${(maxNum + 1).toString().padStart(4, '0')}`;
-        } else {
-          // Fallback random code if no series defined
-          finalEmployeeCode = `EMP-${Math.floor(1000 + Math.random() * 9000)}`;
-        }
-      }
-
-      const { managerIds, employeeCode, documents, dob, joiningDate, promotionDate, ...userData } = input;
-
-      const [newUser] = await ctx.db
-        .insert(users)
-        .values({
-          ...userData,
-          ...(dob ? { dob: dob.toISOString().split('T')[0] } : {}),
-          ...(joiningDate ? { joiningDate } : {}),
-          ...(promotionDate ? { promotionDate } : {}),
-          profilePhoto: userData.profilePhoto,
-          employeeCode: finalEmployeeCode,
-          password: hashedPassword,
-        })
-        .returning();
-
-      if (!newUser) {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to create user record" });
-      }
-
-      if (managerIds && managerIds.length > 0) {
-        await syncUserManagers(ctx.db, newUser.id, managerIds);
-      }
-
-      
-      if (documents && documents.length > 0) {
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const { userDocuments } = require("@/server/db/schema/userDocuments");
-        await ctx.db.insert(userDocuments).values(
-          documents.map(doc => ({
-            userId: newUser.id,
-            name: doc.name,
-            url: doc.url,
-            key: doc.key,
-            mimeType: doc.mimeType,
-            size: doc.size
-          }))
-        );
-      }
+      const { newUser, finalEmployeeCode } = await provisionEmployeeUser(ctx.db, {
+        firstName: input.firstName,
+        lastName: input.lastName,
+        fatherName: input.fatherName,
+        email: input.email,
+        passwordHash: hashedPassword,
+        role: input.role,
+        joiningRole: input.joiningRole,
+        joiningDate: input.joiningDate,
+        dob: input.dob,
+        bloodGroup: input.bloodGroup,
+        branchId: input.branchId,
+        managerIds: input.managerIds,
+        employeeCode: input.employeeCode,
+        profilePhoto: input.profilePhoto,
+        documents: input.documents,
+        maxUsers: ctx.settings.maxUsers,
+      });
 
       // Dispatch onboarding Email & SMS
       const { sendEmailAlert } = await import("@/server/lib/communication");
@@ -551,6 +603,268 @@ export const usersRouter = createTRPCRouter({
       }
 
       return newUser;
+    }),
+
+  getPendingSignups: protectedProcedure
+    .input(
+      z
+        .object({
+          status: z.enum(["Pending", "Approved", "Rejected", "All"]).optional(),
+        })
+        .optional(),
+    )
+    .query(async ({ ctx, input }) => {
+      if (ctx.dbUser.role !== "Admin" && ctx.dbUser.role !== "Developer") {
+        throw new TRPCError({ code: "FORBIDDEN" });
+      }
+
+      const targetStatus = input?.status ?? "Pending";
+      const rows = await ctx.db.query.signupRequests.findMany({
+        where:
+          targetStatus === "All"
+            ? undefined
+            : eq(signupRequests.status, targetStatus),
+        with: { branch: true },
+        orderBy: [desc(signupRequests.createdAt)],
+      });
+
+      const allManagerIds = Array.from(
+        new Set(rows.flatMap((r) => r.managerIds ?? [])),
+      );
+      const managerRows =
+        allManagerIds.length > 0
+          ? await ctx.db.query.users.findMany({
+              where: inArray(users.id, allManagerIds),
+              columns: { id: true, firstName: true, lastName: true },
+            })
+          : [];
+      const managerNameMap = new Map(
+        managerRows.map((m) => [m.id, `${m.firstName} ${m.lastName}`]),
+      );
+
+      return Promise.all(
+        rows.map(async (r) => {
+          const signedDocs = await Promise.all(
+            (r.documents ?? []).map(async (doc) => {
+              if (!doc.key) return doc;
+              try {
+                const signedUrl = await getSignedUrl(
+                  r2Client,
+                  new GetObjectCommand({ Bucket: BUCKET_NAME, Key: doc.key }),
+                  { expiresIn: 3600 },
+                );
+                return { ...doc, url: signedUrl };
+              } catch {
+                return doc;
+              }
+            }),
+          );
+
+          return {
+            id: r.id,
+            firstName: r.firstName,
+            lastName: r.lastName,
+            fatherName: r.fatherName,
+            email: r.email,
+            requestedRole: r.requestedRole,
+            joiningRole: r.joiningRole,
+            joiningDate: r.joiningDate,
+            dob: r.dob,
+            bloodGroup: r.bloodGroup,
+            branchId: r.branchId,
+            branchName: r.branch?.name ?? "Unknown",
+            managerIds: r.managerIds ?? [],
+            managerNames: (r.managerIds ?? []).map(
+              (id) => managerNameMap.get(id) ?? id,
+            ),
+            requestedEmployeeCode: r.requestedEmployeeCode,
+            profilePhoto: r.profilePhoto,
+            documents: signedDocs,
+            status: r.status,
+            rejectionReason: r.rejectionReason,
+            createdAt: r.createdAt,
+            reviewedAt: r.reviewedAt,
+          };
+        }),
+      );
+    }),
+
+  approveSignupRequest: protectedProcedure
+    .input(
+      z.object({
+        requestId: z.string().uuid(),
+        role: z.string().min(2).max(64).optional(),
+        branchId: z.number().optional(),
+        managerIds: z.array(z.string().uuid()).optional(),
+        employeeCode: z.string().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.dbUser.role !== "Admin" && ctx.dbUser.role !== "Developer") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only admins or developers can approve signup requests.",
+        });
+      }
+
+      const targetRole = input.role;
+      if (targetRole === "Developer" && ctx.dbUser.role !== "Developer") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only developers can assign the Developer role.",
+        });
+      }
+
+      const result = await ctx.db.transaction(async (tx) => {
+        const [lockedReq] = await tx
+          .update(signupRequests)
+          .set({
+            status: "Approved",
+            reviewedById: ctx.dbUser.id,
+            reviewedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(signupRequests.id, input.requestId),
+              eq(signupRequests.status, "Pending"),
+            ),
+          )
+          .returning();
+
+        if (!lockedReq) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Signup request not found or already processed.",
+          });
+        }
+
+        const effectiveRole = targetRole ?? lockedReq.requestedRole;
+        if (effectiveRole === "Developer" && ctx.dbUser.role !== "Developer") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Only developers can assign the Developer role.",
+          });
+        }
+
+        const { newUser, finalEmployeeCode } = await provisionEmployeeUser(tx, {
+          firstName: lockedReq.firstName,
+          lastName: lockedReq.lastName,
+          fatherName: lockedReq.fatherName,
+          email: lockedReq.email,
+          passwordHash: lockedReq.passwordHash,
+          role: effectiveRole,
+          joiningRole: lockedReq.joiningRole ?? effectiveRole,
+          joiningDate: lockedReq.joiningDate,
+          dob: lockedReq.dob,
+          bloodGroup: lockedReq.bloodGroup,
+          branchId: input.branchId ?? lockedReq.branchId,
+          managerIds: input.managerIds ?? lockedReq.managerIds ?? [],
+          employeeCode: input.employeeCode ?? lockedReq.requestedEmployeeCode,
+          profilePhoto: lockedReq.profilePhoto,
+          documents: lockedReq.documents ?? [],
+          maxUsers: ctx.settings.maxUsers,
+        });
+
+        await tx
+          .update(signupRequests)
+          .set({ createdUserId: newUser.id })
+          .where(eq(signupRequests.id, lockedReq.id));
+
+        return { lockedReq, newUser, finalEmployeeCode };
+      });
+
+      await logSystemEvent({
+        eventType: "USER_MANAGEMENT",
+        action: "Employee Signup Approved",
+        status: "SUCCESS",
+        userId: ctx.dbUser.id,
+        userName: `${ctx.dbUser.firstName} ${ctx.dbUser.lastName}`,
+        userEmail: ctx.dbUser.email,
+        userRole: ctx.dbUser.role,
+        employeeCode: result.finalEmployeeCode,
+        details: `Approved signup for ${result.newUser.firstName} ${result.newUser.lastName} (${result.newUser.email})`,
+        metadata: {
+          requestId: result.lockedReq.id,
+          createdUserId: result.newUser.id,
+        },
+      }).catch(() => null);
+
+      const { sendEmailAlert } = await import("@/server/lib/communication");
+      await sendEmailAlert({
+        to: result.newUser.email,
+        subject: "Virat CRM - Your Account Has Been Approved",
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
+            <h2 style="color: #16a34a;">Account Approved!</h2>
+            <p>Hi ${result.newUser.firstName},</p>
+            <p>Your registration request has been approved by an administrator.</p>
+            <div style="background: #f3f4f6; padding: 16px; border-radius: 8px; margin: 16px 0;">
+              <p style="margin: 4px 0;"><strong>Employee Code (E-Code):</strong> ${result.finalEmployeeCode}</p>
+              <p style="margin: 4px 0;"><strong>Password:</strong> Use the password you created during signup.</p>
+            </div>
+            <p><a href="https://virat-crm.vercel.app/login">Sign in to Virat CRM</a></p>
+          </div>
+        `,
+      }).catch(() => null);
+
+      return {
+        success: true,
+        user: result.newUser,
+        employeeCode: result.finalEmployeeCode,
+      };
+    }),
+
+  rejectSignupRequest: protectedProcedure
+    .input(
+      z.object({
+        requestId: z.string().uuid(),
+        reason: z.string().max(500).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.dbUser.role !== "Admin" && ctx.dbUser.role !== "Developer") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only admins or developers can reject signup requests.",
+        });
+      }
+
+      const [updated] = await ctx.db
+        .update(signupRequests)
+        .set({
+          status: "Rejected",
+          rejectionReason: input.reason?.trim() || "Rejected by administrator",
+          reviewedById: ctx.dbUser.id,
+          reviewedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(signupRequests.id, input.requestId),
+            eq(signupRequests.status, "Pending"),
+          ),
+        )
+        .returning();
+
+      if (!updated) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Signup request not found or already processed.",
+        });
+      }
+
+      await logSystemEvent({
+        eventType: "USER_MANAGEMENT",
+        action: "Employee Signup Rejected",
+        status: "INFO",
+        userId: ctx.dbUser.id,
+        userName: `${ctx.dbUser.firstName} ${ctx.dbUser.lastName}`,
+        userEmail: ctx.dbUser.email,
+        userRole: ctx.dbUser.role,
+        details: `Rejected signup for ${updated.firstName} ${updated.lastName} (${updated.email})`,
+        metadata: { requestId: updated.id, reason: updated.rejectionReason },
+      }).catch(() => null);
+
+      return { success: true };
     }),
 
   getAllUsers: protectedProcedure.query(async ({ ctx }) => {

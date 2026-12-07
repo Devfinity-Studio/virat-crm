@@ -3,6 +3,7 @@
 import { DashboardLayout } from "@/app/_components/layout/DashboardLayout";
 import { FeatureGate } from "@/app/_components/auth/FeatureGate";
 import { AddUserForm } from "./AddUserForm";
+import { PendingApprovalsTab } from "./PendingApprovalsTab";
 import { api } from "@/trpc/react";
 import {
   Users,
@@ -52,6 +53,9 @@ import { toast } from "sonner";
 
 export default function UsersAdminPage() {
   const [activeTab, setActiveTab] = useState("list");
+  const { data: pendingSignups = [] } = api.users.getPendingSignups.useQuery({
+    status: "Pending",
+  });
 
   return (
     <DashboardLayout>
@@ -85,6 +89,15 @@ export default function UsersAdminPage() {
                   <UserPlus className="h-4 w-4" />
                   Add New Employee
                 </TabsTrigger>
+                <TabsTrigger value="approvals" className="gap-2">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Pending Approvals
+                  {pendingSignups.length > 0 && (
+                    <Badge className="ml-1 bg-amber-500 px-1.5 py-0 text-[10px] text-white">
+                      {pendingSignups.length}
+                    </Badge>
+                  )}
+                </TabsTrigger>
               </TabsList>
             </div>
 
@@ -94,6 +107,10 @@ export default function UsersAdminPage() {
 
             <TabsContent value="add" className="mx-auto mt-0 max-w-2xl">
               <AddUserForm onSuccess={() => setActiveTab("list")} />
+            </TabsContent>
+
+            <TabsContent value="approvals" className="mt-0">
+              <PendingApprovalsTab />
             </TabsContent>
           </Tabs>
         </div>

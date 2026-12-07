@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { PageWrapper } from "../layout/PageWrapper";
 import { 
   AlertCircle, 
@@ -69,10 +69,35 @@ export function DashboardView({
       { enabled: !!user?.role },
     );
 
-  const { data: liveTeam = [] } = api.location.getLiveTeam.useQuery(undefined, {
-    enabled: isManager,
-    refetchInterval: 30000,
-  });
+  const [onlineAgentsCount, setOnlineAgentsCount] = useState(0);
+
+  useEffect(() => {
+    if (!isManager) return;
+    let active = true;
+    const fetchCount = async () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
+      try {
+        const res = await fetch("/api/telemetry/live?summary=count", {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const json = (await res.json()) as { count?: number };
+        if (active && typeof json.count === "number") {
+          setOnlineAgentsCount(json.count);
+        }
+      } catch {
+        // Non-fatal summary poll error
+      }
+    };
+    void fetchCount();
+    const timer = setInterval(() => void fetchCount(), 30_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [isManager]);
 
   const getIsFeatureEnabled = (key: string) => {
     if (permissionsLoading) return true;
@@ -84,9 +109,6 @@ export function DashboardView({
 
   const isAdmin = user?.role === "Admin";
   const isEmployee = user?.role === "Employee";
-  const onlineAgentsCount = liveTeam.filter(
-    (a) => a.tracking.statusBadge === "ONLINE_TRACKING",
-  ).length;
 
   const links = [
     {

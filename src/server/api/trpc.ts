@@ -6,9 +6,12 @@ import { getSession, getSessionFromHeaders } from "@/server/lib/auth";
 
 import { db } from "@/server/db";
 import { users } from "@/server/db/schema/users";
-import { rolePermissions } from "@/server/db/schema/rolePermissions";
-import { systemSettings } from "@/server/db/schema/systemSettings";
-import { eq, and } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { verifyFieldGpsSession } from "@/lib/redis";
+import {
+  getCachedRolePermission,
+  getCachedSystemSettings,
+} from "@/server/lib/config-cache";
 
 /**
  * 1. CONTEXT
@@ -20,29 +23,44 @@ export const createTRPCContext = async (opts: { headers: Headers }) => {
     (await getSession()) ?? (await getSessionFromHeaders(opts.headers));
   const userId = session?.userId;
 
-  // Fetch DB user for role information
+  // Project explicit non-secret columns so `password` never leaves Neon Postgres
   const dbUser = userId
     ? await db.query.users.findFirst({
         where: eq(users.id, userId),
+        columns: {
+          id: true,
+          email: true,
+          employeeCode: true,
+          firstName: true,
+          lastName: true,
+          fatherName: true,
+          profilePhoto: true,
+          joiningDate: true,
+          dob: true,
+          bloodGroup: true,
+          joiningRole: true,
+          promotionDate: true,
+          role: true,
+          branchId: true,
+          isActive: true,
+          lastActiveAt: true,
+          lastLat: true,
+          lastLng: true,
+          connectivityStatus: true,
+          phone: true,
+          failedLoginAttempts: true,
+          accountLockedUntil: true,
+          lockoutReason: true,
+          emailNotifications: true,
+          smsNotifications: true,
+          createdAt: true,
+          updatedAt: true,
+        },
       })
     : null;
 
-  // Fetch system settings
-  const settings = (await db.query.systemSettings.findFirst({
-    where: eq(systemSettings.id, "global"),
-  })) ?? {
-    id: "global",
-    maxUsers: 50,
-    isSystemLocked: false,
-    isReadOnly: false,
-    disabledFeaturesGlobal: [] as string[],
-    forceUpdateEnabled: false,
-    minAppVersionCode: 1,
-    latestAppVersionCode: 5,
-    minAppVersionName: "1.1.0",
-    latestAppVersionName: "1.1.1",
-    updatedAt: new Date(),
-  };
+  // Distributed Redis-backed system settings (ex: 300) with Neon fallback
+  const settings = await getCachedSystemSettings(db);
 
   return {
     db,
@@ -102,7 +120,7 @@ export const publicProcedure = t.procedure.use(timingMiddleware);
 /**
  * Protected (authenticated) procedure
  */
-const isAuthed = t.middleware(({ ctx, next, type }) => {
+const isAuthed = t.middleware(async ({ ctx, next, type }) => {
   if (!ctx.dbUser) {
     throw new TRPCError({ code: "UNAUTHORIZED" });
   }
@@ -112,6 +130,19 @@ const isAuthed = t.middleware(({ ctx, next, type }) => {
     throw new TRPCError({
       code: "UNAUTHORIZED",
       message: "ACCOUNT_DEACTIVATED: Your account has been suspended.",
+    });
+  }
+
+  // Defense-in-depth Layer B lazy GPS TTL guard (fails open on transient Redis blips)
+  const gpsCheck = await verifyFieldGpsSession(
+    ctx.dbUser.id,
+    ctx.dbUser.role,
+    1500,
+  ).catch(() => ({ ok: true as const, reason: "fail_open" as const }));
+  if (!gpsCheck.ok && gpsCheck.reason === "expired") {
+    throw new TRPCError({
+      code: "UNAUTHORIZED",
+      message: "GPS_TIMEOUT_LOGOUT",
     });
   }
 
@@ -195,14 +226,13 @@ export const featureProtectedProcedure = (featureKey: string) => {
         });
       }
 
-      const permission = await ctx.db.query.rolePermissions.findFirst({
-        where: and(
-          eq(rolePermissions.role, ctx.dbUser.role),
-          eq(rolePermissions.featureKey, featureKey),
-        ),
-      });
+      const isEnabled = await getCachedRolePermission(
+        ctx.db,
+        ctx.dbUser.role,
+        featureKey,
+      );
 
-      if (!permission?.isEnabled) {
+      if (!isEnabled) {
         console.warn(
           `[SECURITY] Access denied for user ${ctx.dbUser.id} (${ctx.dbUser.role}) to feature '${featureKey}'`,
         );

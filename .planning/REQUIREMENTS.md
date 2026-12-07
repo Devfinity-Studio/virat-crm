@@ -49,6 +49,25 @@
 - **CLEAN-03**: **Environment Variable Audit**: Clean up unused environment variables from `src/env.js`, `.env`, and `.env.example`, ensuring all active variables are necessary and documented.
 - **CLEAN-04**: **Dead Code & Reference Cleanup**: Clean up unused code references, orphaned imports, dead variables, and obsolete exports across `src/` and `tests/`.
 
+## 9. Database & Query Optimization (`DB-OPT-xx`)
+
+- **DB-OPT-01**: **Neon Pooler & Driver Hardening**: Configure `postgres-js` in `src/server/db/index.ts` for Neon PgBouncer transaction pooling (`prepare: false`, bounded serverless `max`, `idle_timeout`, `connect_timeout`) and pool lifecycle hooks.
+- **DB-OPT-02**: **Schema Indexes & Migration Sync**: Add indexes for all 35 unindexed FK columns, `(role, feature_key)`, `(user_id, is_read, created_at)`, `lower(email)` / `lower(employee_code)`, polymorphic `files(entity_type, entity_id)`, and apply the 3 missing `system_audit_logs` indexes in Neon.
+- **DB-OPT-03**: **tRPC Context & Distributed Redis Config Caching**: Cache `systemSettings` and `rolePermissions` in Upstash Redis (`ex: 300`, `redis.del` invalidation across all Vercel serverless instances), strip `password` via explicit column projection in `createTRPCContext`, and eliminate duplicate user queries in `users.getMe` / `storage.getFileUrl`.
+- **DB-OPT-04**: **Unbounded Egress & SQL Aggregation**: Fix unbounded `employee_locations` scan in `location.getLiveTeam`, scope `/api/cron/mileage` incrementally, move `reports.getReportData` and `inventory.getLowStockItems` filtering/aggregation into SQL, and paginate unbounded list/REST/export routes.
+- **DB-OPT-05**: **N+1 Elimination & CTE Fixes**: Replace per-customer `SUM` N+1 in `crm.getBranchCustomers` with single `LEFT JOIN ... GROUP BY`, batch `sales`/`maintenance` loops, and fix `replacements.ts` / `leaves.ts` recursive CTEs to join `virat-crm_user_managers`.
+- **DB-OPT-06**: **Client Polling Consolidation**: Replace `DashboardView` 30s `getLiveTeam` poll with lightweight count query, consolidate `DashboardLayout` + `NotificationBell` 15s full notification polls via `getUnreadCount`, and tighten polling overhead across map/developer views.
+- **DB-OPT-07**: **Upstash Redis Ephemeral Telemetry & Global Sync Clock**: Install `@upstash/redis`, configure `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` in `src/env.js` and `src/lib/redis.ts`, and implement zero-Neon `POST /api/telemetry/ping` storing `user:loc:${userId}` (`ex: 900`) + `SADD active:field_users` and returning UTC 4-hour boundary `nextSyncAt` plus deterministic `0–45_000` ms per-user jitter.
+- **DB-OPT-08**: **Zero-Neon Admin Live Map & Telemetry Read Path**: Implement zero-Neon `GET /api/telemetry/live` (`SMEMBERS active:field_users` + `MGET user:loc:*`), eliminate per-minute/per-movement Neon hot-writes (`updateTrackingStatus`, `location-engine`, `heartbeat.pulse`), and switch `LiveTeamMap`, `admin/live-map/page.tsx`, and `DashboardView` off Neon live-location queries.
+- **DB-OPT-09**: **Dual-Layer 15-Minute GPS-Off Auto-Logout (Zero DB Cron)**: Implement Android native `BackgroundLocationGuardPlugin` Layer A Doze-proof dead-man's switch (`PROVIDERS_CHANGED_ACTION`, monotonic `SystemClock.elapsedRealtime()` `gpsDisabledAtElapsed` in `SharedPreferences`, 15-min `AlarmManager.setExactAndAllowWhileIdle` + `WorkManager`, native `CookieManager.getInstance().removeAllCookies(null)` wipe + `forceLogout` bridge event) plus server-side Layer B lazy `redis.exists("user:loc:${userId}")` wrapped in 1500ms `AbortSignal.timeout` + fail-open `try/catch` (`401 GPS_TIMEOUT_LOGOUT`) while removing DB-polling GPS disconnect crons.
+- **DB-OPT-10**: **Synchronized 4-Hour Cold-Storage Batch Sync & Global Redis Staging Drain**: Align Android `LocationService` / `LocationDatabaseHelper` batch uploads strictly to `serverTime`-adjusted global 4-hour `nextSyncAt` boundaries (or explicit shift punch-out), add zero-Neon `POST /api/location/stage` (`RPUSH sync:staging:${userId}`, 48h `EXPIRE`, `SADD active:staged_users ${userId}`), and refactor `POST /api/location/batch-sync` to globally drain `sync:staging:*` across all members of `active:staged_users` plus incoming SQLite points into bulk Neon `INSERT` so offline/logged-out routes are never orphaned.
+
+## 10. Employee Self-Signup & Admin Approval (`SIGNUP-xx`)
+
+- **SIGNUP-01**: **Full-Parity Self-Signup Form**: Expand `/signup` to collect all "Add New Employee" fields (`firstName`, `lastName`, `fatherName`, `email`, `password`, `joiningDate`, `dob`, `bloodGroup`, `role`, `joiningRole`, `branchId`, `managerIds`, auto/manual `employeeCode`, `profilePhoto`, and all 5 required onboarding documents).
+- **SIGNUP-02**: **Pending Approval Queue (No Immediate Login)**: Persist self-signup submissions into `virat-crm_signup_request` (`status: "Pending"`, bcrypt-hashed password) without creating active `virat-crm_user` login credentials, notify Admins, and secure public uploads via MIME allowlist & rate limiting.
+- **SIGNUP-03**: **Admin Approval Workflow in User Management**: Add a Pending Approvals tab in `/admin/users` to inspect applicant details and uploaded documents, optionally adjust role/branch/E-Code, and Approve (creating & saving login, managers, and documents) or Reject.
+
 ## Traceability
 
 | REQ-ID    | Phase | Status |
@@ -78,4 +97,21 @@
 | CLEAN-02  | 56    | [x]    |
 | CLEAN-03  | 56    | [x]    |
 | CLEAN-04  | 56    | [x]    |
+| DB-OPT-01 | 61    | [x]    |
+| DB-OPT-02 | 61    | [x]    |
+| DB-OPT-03 | 61    | [x]    |
+| DB-OPT-04 | 61    | [x]    |
+| DB-OPT-05 | 61    | [x]    |
+| DB-OPT-06 | 61    | [x]    |
+| DB-OPT-07 | 61    | [x]    |
+| DB-OPT-08 | 61    | [x]    |
+| DB-OPT-09 | 61    | [x]    |
+| DB-OPT-10 | 61    | [x]    |
+| SIGNUP-01 | 62    | [x]    |
+| SIGNUP-02 | 62    | [x]    |
+| SIGNUP-03 | 62    | [x]    |
+| BPS-01    | 63    | [x]    |
+| BPS-02    | 63    | [x]    |
+| BPS-03    | 63    | [x]    |
+| BPS-04    | 63    | [x]    |
 

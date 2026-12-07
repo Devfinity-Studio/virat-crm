@@ -3,6 +3,7 @@ import { createTRPCRouter, featureProtectedProcedure } from "@/server/api/trpc";
 import { TRPCError } from "@trpc/server";
 import {
   sales,
+  saleItems,
   branches,
   employeeLocations,
   employeeTrackingStatus,
@@ -11,10 +12,16 @@ import {
   saleAssignments,
   userManagers,
   replacements,
+  products,
+  productComponents,
+  dailyReports,
+  customerVisits,
+  inventory,
 } from "@/server/db/schema";
 import { and, gte, lte, eq, sql, inArray, gt, desc } from "drizzle-orm";
 import { getDateRange } from "@/server/lib/date";
 import { resolveReportTargetUsers } from "@/server/lib/reports";
+import { computeBpsMatrix } from "@/server/lib/services/bpsService";
 
 export const reportsRouter = createTRPCRouter({
   // Fetch users for selection (Admins & Devs see everyone, Managers see their team subtree, Employees see none)
@@ -598,5 +605,150 @@ export const reportsRouter = createTRPCRouter({
         items,
         nextCursor,
       };
+    }),
+
+  getBranchPerformanceStatement: featureProtectedProcedure("reports")
+    .input(
+      z.object({
+        branchId: z.number().optional(),
+        month: z
+          .string()
+          .regex(/^\d{4}-\d{2}$/, "Month must be YYYY-MM")
+          .optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const currentUser = ctx.dbUser;
+      const isGlobalAdmin =
+        currentUser.role === "Admin" || currentUser.role === "Developer";
+
+      const targetBranchId = isGlobalAdmin
+        ? (input.branchId ?? null)
+        : (currentUser.branchId ?? null);
+
+      const now = new Date();
+      const monthStr =
+        input.month ??
+        `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const [yearStr, monStr] = monthStr.split("-");
+      const start = new Date(Number(yearStr), Number(monStr) - 1, 1, 0, 0, 0, 0);
+      const end = new Date(Number(yearStr), Number(monStr), 0, 23, 59, 59, 999);
+
+      const [
+        branchRow,
+        allUsers,
+        managerLinks,
+        allProducts,
+        componentRows,
+        monthSales,
+        monthReports,
+        monthVisits,
+        stockRows,
+      ] = await Promise.all([
+        targetBranchId
+          ? ctx.db.query.branches.findFirst({
+              where: eq(branches.id, targetBranchId),
+            })
+          : Promise.resolve(null),
+        ctx.db.query.users.findMany({
+          where: targetBranchId ? eq(users.branchId, targetBranchId) : undefined,
+          columns: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            role: true,
+            employeeCode: true,
+            isActive: true,
+          },
+        }),
+        ctx.db.query.userManagers.findMany(),
+        ctx.db.query.products.findMany({
+          orderBy: (p, { asc }) => [asc(p.id)],
+        }),
+        ctx.db.query.productComponents.findMany(),
+        ctx.db.query.sales.findMany({
+          where: and(
+            gte(sales.orderDate, start),
+            lte(sales.orderDate, end),
+            targetBranchId ? eq(sales.branchId, targetBranchId) : undefined,
+          ),
+          columns: {
+            id: true,
+            userId: true,
+            managerId: true,
+            customerId: true,
+            customerName: true,
+            status: true,
+          },
+        }),
+        ctx.db.query.dailyReports.findMany({
+          where: and(
+            gte(dailyReports.reportDate, start),
+            lte(dailyReports.reportDate, end),
+            targetBranchId
+              ? eq(dailyReports.branchId, targetBranchId)
+              : undefined,
+          ),
+          columns: { userId: true, reportDate: true },
+        }),
+        ctx.db.query.customerVisits.findMany({
+          where: and(
+            gte(customerVisits.date, `${monthStr}-01`),
+            lte(customerVisits.date, `${monthStr}-31`),
+          ),
+          columns: { userId: true },
+        }),
+        ctx.db.query.inventory.findMany({
+          where: targetBranchId
+            ? eq(inventory.branchId, targetBranchId)
+            : undefined,
+          columns: { productId: true, quantity: true },
+        }),
+      ]);
+
+      const saleIds = monthSales.map((s) => s.id);
+      const monthSaleItems =
+        saleIds.length > 0
+          ? await ctx.db.query.saleItems.findMany({
+              where: inArray(saleItems.saleId, saleIds),
+              columns: {
+                saleId: true,
+                productId: true,
+                quantity: true,
+                rate: true,
+                totalAmount: true,
+                ptsPerQty: true,
+                totalPts: true,
+                isFree: true,
+                pricingTier: true,
+              },
+            })
+          : [];
+
+      const userIdSet = new Set(allUsers.map((u) => u.id));
+      const scopedVisits = monthVisits.filter((v) => userIdSet.has(v.userId));
+
+      const closingStockByProduct = new Map<number, number>();
+      for (const s of stockRows) {
+        closingStockByProduct.set(
+          s.productId,
+          (closingStockByProduct.get(s.productId) ?? 0) + s.quantity,
+        );
+      }
+
+      return computeBpsMatrix({
+        month: monthStr,
+        branchId: targetBranchId,
+        branchName: branchRow?.name ?? "All Branches",
+        users: allUsers,
+        managerLinks,
+        products: allProducts,
+        componentRows,
+        sales: monthSales,
+        saleItems: monthSaleItems,
+        dailyReports: monthReports,
+        customerVisits: scopedVisits,
+        closingStockByProduct,
+      });
     }),
 });

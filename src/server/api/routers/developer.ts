@@ -7,6 +7,7 @@ import { ipBlocks } from "@/server/db/schema/ipBlocks";
 import { eq, and, or, ilike, desc, lt, gt } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { logSystemEvent } from "@/server/lib/audit-logger";
+import { invalidateSystemSettingsCache } from "@/server/lib/config-cache";
 
 // Local Developer-only middleware
 const developerProcedure = protectedProcedure.use(({ ctx, next }) => {
@@ -68,6 +69,8 @@ export const developerRouter = createTRPCRouter({
         .set(updateData)
         .where(eq(systemSettings.id, "global"))
         .returning();
+
+      await invalidateSystemSettingsCache();
 
       await logSystemEvent({
         eventType: "DEVELOPER_ACTION",

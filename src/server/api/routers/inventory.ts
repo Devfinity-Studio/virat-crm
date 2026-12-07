@@ -11,9 +11,17 @@ import {
   inventoryTransactions,
   stockTransfers,
   products,
+  productComponents,
+  branches,
+  saleItems,
+  sales,
 } from "@/server/db/schema";
-import { eq, and, sql, desc } from "drizzle-orm";
+import { eq, and, sql, desc, gte, lte, ne } from "drizzle-orm";
 import { checkAndNotifyLowStock } from "@/server/lib/alerts";
+import {
+  explodeSaleItemsToPhysicalSkus,
+  type BomComponentEntry,
+} from "@/server/lib/services/bomService";
 
 export const inventoryRouter = createTRPCRouter({
   getBranches: protectedProcedure.query(async ({ ctx }) => {
@@ -85,28 +93,74 @@ export const inventoryRouter = createTRPCRouter({
           name: z.string(),
           sku: z.string(),
           price: z.string(),
+          discPrice: z.string().nullable().optional(),
+          bulkPrice: z.string().nullable().optional(),
+          productType: z.string().optional(),
+          unitLabel: z.string().nullable().optional(),
           brand: z.string().nullable().optional(),
           category: z.string().nullable().optional(),
           hsnCode: z.string().nullable().optional(),
           minThreshold: z.number().nullable().optional(),
           pointsPerQty: z.string().nullable().optional(),
+          components: z
+            .array(
+              z.object({
+                componentProductId: z.number(),
+                quantityPerPack: z.number(),
+                componentName: z.string().optional(),
+                componentSku: z.string().optional(),
+              }),
+            )
+            .optional(),
         }),
       ),
     )
     .query(async ({ ctx }) => {
-      const items = await ctx.db.query.products.findMany({
-        orderBy: (products, { desc }) => [desc(products.id)],
-      });
+      const [items, compRows] = await Promise.all([
+        ctx.db.query.products.findMany({
+          orderBy: (products, { desc }) => [desc(products.id)],
+        }),
+        ctx.db.query.productComponents.findMany(),
+      ]);
+
+      const productById = new Map(items.map((p) => [p.id, p]));
+      const compMap = new Map<
+        number,
+        {
+          componentProductId: number;
+          quantityPerPack: number;
+          componentName?: string;
+          componentSku?: string;
+        }[]
+      >();
+
+      for (const c of compRows) {
+        const list = compMap.get(c.comboProductId) ?? [];
+        const target = productById.get(c.componentProductId);
+        list.push({
+          componentProductId: c.componentProductId,
+          quantityPerPack: c.quantityPerPack,
+          componentName: target?.name,
+          componentSku: target?.sku,
+        });
+        compMap.set(c.comboProductId, list);
+      }
+
       return items.map((item) => ({
         id: item.id,
         name: item.name,
         sku: item.sku,
         price: item.price.toString(),
+        discPrice: item.discPrice?.toString() ?? null,
+        bulkPrice: item.bulkPrice?.toString() ?? null,
+        productType: item.productType,
+        unitLabel: item.unitLabel,
         brand: item.brand,
         category: item.category,
         hsnCode: item.hsnCode,
         minThreshold: item.minThreshold,
         pointsPerQty: item.pointsPerQty?.toString(),
+        components: compMap.get(item.id) ?? [],
       }));
     }),
 
@@ -342,21 +396,27 @@ export const inventoryRouter = createTRPCRouter({
       const { dbUser } = ctx;
       const isAdmin = dbUser.role === "Admin" || dbUser.role === "Developer";
 
-      return ctx.db.query.inventory
-        .findMany({
-          where: isAdmin
-            ? undefined
-            : eq(inventory.branchId, dbUser.branchId ?? 0),
-          with: {
-            product: true,
-            branch: true,
-          },
+      const rows = await ctx.db
+        .select({
+          inventory,
+          product: products,
+          branch: branches,
         })
-        .then((items) =>
-          items.filter(
-            (item) => item.quantity <= (item.product?.minThreshold ?? 10),
+        .from(inventory)
+        .innerJoin(products, eq(inventory.productId, products.id))
+        .innerJoin(branches, eq(inventory.branchId, branches.id))
+        .where(
+          and(
+            isAdmin ? undefined : eq(inventory.branchId, dbUser.branchId ?? 0),
+            sql`${inventory.quantity} <= COALESCE(${products.minThreshold}, 10)`,
           ),
         );
+
+      return rows.map((r) => ({
+        ...r.inventory,
+        product: r.product,
+        branch: r.branch,
+      }));
     },
   ),
 
@@ -366,11 +426,23 @@ export const inventoryRouter = createTRPCRouter({
         name: z.string().min(1, "Product name is required"),
         sku: z.string().optional(),
         price: z.number().min(0, "Price must be positive"),
+        discPrice: z.number().min(0).nullable().optional(),
+        bulkPrice: z.number().min(0).nullable().optional(),
+        productType: z.enum(["plant", "single", "combo"]).default("single"),
+        unitLabel: z.string().optional(),
         category: z.string().optional(),
         brand: z.string().optional(),
         hsnCode: z.string().optional(),
         minThreshold: z.number().min(0).optional(),
         pointsPerQty: z.number().min(0).optional(),
+        components: z
+          .array(
+            z.object({
+              componentProductId: z.number(),
+              quantityPerPack: z.number().int().min(1),
+            }),
+          )
+          .optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -378,30 +450,61 @@ export const inventoryRouter = createTRPCRouter({
         input.sku?.trim() ||
         `PRD-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
 
-      const [newProduct] = await ctx.db
-        .insert(products)
-        .values({
-          name: input.name.trim(),
-          sku: generatedSku,
-          price: input.price.toString(),
-          category: input.category?.trim() || null,
-          brand: input.brand?.trim() || null,
-          hsnCode: input.hsnCode?.trim() || null,
-          minThreshold: input.minThreshold ?? 10,
-          pointsPerQty: input.pointsPerQty
-            ? input.pointsPerQty.toString()
-            : "0",
-        })
-        .returning();
+      return ctx.db.transaction(async (tx) => {
+        const [newProduct] = await tx
+          .insert(products)
+          .values({
+            name: input.name.trim(),
+            sku: generatedSku,
+            price: input.price.toString(),
+            discPrice:
+              input.discPrice !== undefined && input.discPrice !== null
+                ? input.discPrice.toString()
+                : null,
+            bulkPrice:
+              input.bulkPrice !== undefined && input.bulkPrice !== null
+                ? input.bulkPrice.toString()
+                : null,
+            productType: input.productType,
+            unitLabel: input.unitLabel?.trim() || null,
+            category: input.category?.trim() || null,
+            brand: input.brand?.trim() || null,
+            hsnCode: input.hsnCode?.trim() || null,
+            minThreshold: input.minThreshold ?? 10,
+            pointsPerQty: input.pointsPerQty
+              ? input.pointsPerQty.toString()
+              : "0",
+          })
+          .returning();
 
-      if (!newProduct) {
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Failed to create product",
-        });
-      }
+        if (!newProduct) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Failed to create product",
+          });
+        }
 
-      return newProduct;
+        if (
+          input.productType === "combo" &&
+          input.components &&
+          input.components.length > 0
+        ) {
+          const validComponents = input.components.filter(
+            (c) => c.componentProductId !== newProduct.id,
+          );
+          if (validComponents.length > 0) {
+            await tx.insert(productComponents).values(
+              validComponents.map((c) => ({
+                comboProductId: newProduct.id,
+                componentProductId: c.componentProductId,
+                quantityPerPack: c.quantityPerPack,
+              })),
+            );
+          }
+        }
+
+        return newProduct;
+      });
     }),
 
   updateProduct: protectedProcedure
@@ -411,11 +514,23 @@ export const inventoryRouter = createTRPCRouter({
         name: z.string().min(1).optional(),
         sku: z.string().optional(),
         price: z.number().min(0).optional(),
+        discPrice: z.number().min(0).nullable().optional(),
+        bulkPrice: z.number().min(0).nullable().optional(),
+        productType: z.enum(["plant", "single", "combo"]).optional(),
+        unitLabel: z.string().nullable().optional(),
         category: z.string().optional(),
         brand: z.string().optional(),
         hsnCode: z.string().optional(),
         minThreshold: z.number().min(0).optional(),
         pointsPerQty: z.number().min(0).optional(),
+        components: z
+          .array(
+            z.object({
+              componentProductId: z.number(),
+              quantityPerPack: z.number().int().min(1),
+            }),
+          )
+          .optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -431,31 +546,146 @@ export const inventoryRouter = createTRPCRouter({
         });
       }
 
-      const { id, ...data } = input;
+      const { id, components, ...data } = input;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const updateValues: Record<string, any> = {};
       if (data.name !== undefined) updateValues.name = data.name.trim();
       if (data.sku !== undefined) updateValues.sku = data.sku.trim();
       if (data.price !== undefined) updateValues.price = data.price.toString();
+      if (data.discPrice !== undefined)
+        updateValues.discPrice =
+          data.discPrice !== null ? data.discPrice.toString() : null;
+      if (data.bulkPrice !== undefined)
+        updateValues.bulkPrice =
+          data.bulkPrice !== null ? data.bulkPrice.toString() : null;
+      if (data.productType !== undefined)
+        updateValues.productType = data.productType;
+      if (data.unitLabel !== undefined)
+        updateValues.unitLabel = data.unitLabel?.trim() || null;
       if (data.category !== undefined) updateValues.category = data.category.trim();
       if (data.brand !== undefined) updateValues.brand = data.brand.trim();
       if (data.hsnCode !== undefined) updateValues.hsnCode = data.hsnCode.trim();
       if (data.minThreshold !== undefined) updateValues.minThreshold = data.minThreshold;
       if (data.pointsPerQty !== undefined) updateValues.pointsPerQty = data.pointsPerQty.toString();
 
-      const [updated] = await ctx.db
-        .update(products)
-        .set(updateValues)
-        .where(eq(products.id, id))
-        .returning();
+      return ctx.db.transaction(async (tx) => {
+        const [updated] = await tx
+          .update(products)
+          .set(updateValues)
+          .where(eq(products.id, id))
+          .returning();
 
-      if (!updated) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Product not found",
+        if (!updated) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Product not found",
+          });
+        }
+
+        if (components !== undefined) {
+          await tx
+            .delete(productComponents)
+            .where(eq(productComponents.comboProductId, id));
+
+          if (updated.productType === "combo" && components.length > 0) {
+            const validComponents = components.filter(
+              (c) => c.componentProductId !== id,
+            );
+            if (validComponents.length > 0) {
+              await tx.insert(productComponents).values(
+                validComponents.map((c) => ({
+                  comboProductId: id,
+                  componentProductId: c.componentProductId,
+                  quantityPerPack: c.quantityPerPack,
+                })),
+              );
+            }
+          }
+        }
+
+        return updated;
+      });
+    }),
+
+  getStockReconciliation: featureProtectedProcedure("inventory")
+    .input(
+      z.object({
+        branchId: z.number().optional(),
+        month: z
+          .string()
+          .regex(/^\d{4}-\d{2}$/)
+          .optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const targetBranchId = enforceBranchIsolation(ctx, input.branchId);
+      const now = new Date();
+      const monthStr =
+        input.month ??
+        `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const [yearStr, monStr] = monthStr.split("-");
+      const start = new Date(Number(yearStr), Number(monStr) - 1, 1, 0, 0, 0, 0);
+      const end = new Date(Number(yearStr), Number(monStr), 0, 23, 59, 59, 999);
+
+      const [allProducts, compRows, stockRows, soldItemsRows] = await Promise.all([
+        ctx.db.query.products.findMany({
+          orderBy: (p, { asc }) => [asc(p.name)],
+        }),
+        ctx.db.query.productComponents.findMany(),
+        ctx.db
+          .select()
+          .from(inventory)
+          .where(targetBranchId ? eq(inventory.branchId, targetBranchId) : undefined),
+        ctx.db
+          .select({
+            productId: saleItems.productId,
+            quantity: saleItems.quantity,
+            productType: products.productType,
+          })
+          .from(saleItems)
+          .innerJoin(sales, eq(saleItems.saleId, sales.id))
+          .innerJoin(products, eq(saleItems.productId, products.id))
+          .where(
+            and(
+              ne(sales.status, "Rejected"),
+              gte(sales.orderDate, start),
+              lte(sales.orderDate, end),
+              targetBranchId ? eq(sales.branchId, targetBranchId) : undefined,
+            ),
+          ),
+      ]);
+
+      const compMap = new Map<number, BomComponentEntry[]>();
+      for (const c of compRows) {
+        const list = compMap.get(c.comboProductId) ?? [];
+        list.push({
+          componentProductId: c.componentProductId,
+          quantityPerPack: c.quantityPerPack,
         });
+        compMap.set(c.comboProductId, list);
       }
 
-      return updated;
+      const explodedSold = explodeSaleItemsToPhysicalSkus(soldItemsRows, compMap);
+      const soldBySku = new Map(explodedSold.map((e) => [e.productId, e.quantity]));
+
+      const closingBySku = new Map<number, number>();
+      for (const s of stockRows) {
+        closingBySku.set(
+          s.productId,
+          (closingBySku.get(s.productId) ?? 0) + s.quantity,
+        );
+      }
+
+      return allProducts
+        .filter((p) => p.productType !== "combo")
+        .map((p) => ({
+          productId: p.id,
+          name: p.name,
+          sku: p.sku,
+          productType: p.productType,
+          unitLabel: p.unitLabel,
+          soldPhysicalQty: soldBySku.get(p.id) ?? 0,
+          closingStock: closingBySku.get(p.id) ?? 0,
+        }));
     }),
 });

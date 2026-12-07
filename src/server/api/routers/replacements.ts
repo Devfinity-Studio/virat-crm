@@ -39,10 +39,10 @@ export const replacementsRouter = createTRPCRouter({
       ) {
         const descendantsQuery = sql`
           WITH RECURSIVE subordinates AS (
-            SELECT id FROM "virat-crm_user" WHERE manager_id = ${ctx.dbUser.id}
+            SELECT user_id AS id FROM "virat-crm_user_managers" WHERE manager_id = ${ctx.dbUser.id}
             UNION
-            SELECT e.id FROM "virat-crm_user" e
-            INNER JOIN subordinates s ON s.id = e.manager_id
+            SELECT um.user_id AS id FROM "virat-crm_user_managers" um
+            INNER JOIN subordinates s ON s.id = um.manager_id
           )
           SELECT id FROM subordinates WHERE id = ${originalSale.userId} LIMIT 1;
         `;

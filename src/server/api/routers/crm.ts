@@ -93,25 +93,37 @@ export const crmRouter = createTRPCRouter({
         orderBy: [desc(customers.createdAt)],
       });
 
-      // Calculate Total Pending for each customer
-      // Optimization: In a real heavy app, this would be a join with group by
-      const customersWithFinancials = await Promise.all(
-        results.map(async (customer) => {
-          const salesData = await db
-            .select({
-              totalPending: sql<string>`SUM(${sales.balanceAmount})`,
-            })
-            .from(sales)
-            .where(eq(sales.customerId, customer.id));
+      // Calculate Total Pending for all customers in ONE SQL GROUP BY query (eliminates N+1)
+      if (results.length === 0) {
+        return [];
+      }
 
-          return {
-            ...customer,
-            totalPending: Number(salesData[0]?.totalPending ?? 0),
-          };
-        }),
-      );
+      const customerIds = results.map((c) => c.id);
+      const balanceRows = await db
+        .select({
+          customerId: sales.customerId,
+          totalPending: sql<string>`COALESCE(SUM(${sales.balanceAmount}), 0)`,
+        })
+        .from(sales)
+        .where(
+          sql`${sales.customerId} IN (${sql.join(
+            customerIds.map((id) => sql`${id}`),
+            sql`, `,
+          )})`,
+        )
+        .groupBy(sales.customerId);
 
-      return customersWithFinancials;
+      const balanceMap = new Map<string, number>();
+      for (const row of balanceRows) {
+        if (row.customerId) {
+          balanceMap.set(row.customerId, Number(row.totalPending ?? 0));
+        }
+      }
+
+      return results.map((customer) => ({
+        ...customer,
+        totalPending: balanceMap.get(customer.id) ?? 0,
+      }));
     }),
 
   getCustomerById: featureProtectedProcedure("crm")

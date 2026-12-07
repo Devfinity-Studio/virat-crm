@@ -5,6 +5,11 @@ import { users, employeeTrackingStatus, adminAlerts } from "@/server/db/schema";
 import { eq } from "drizzle-orm";
 import { notifyAdmins } from "@/server/lib/monitoring";
 import { logSystemEvent, extractClientInfo } from "@/server/lib/audit-logger";
+import {
+  ACTIVE_FIELD_USERS_KEY,
+  getRedisClient,
+  userLocationKey,
+} from "@/lib/redis";
 
 export const dynamic = "force-dynamic";
 
@@ -93,6 +98,17 @@ export async function POST(request: NextRequest) {
       userAgent,
       metadata: { reason, payload },
     });
+
+    // 5. Evict ephemeral Redis presence immediately so Layer B enforces GPS_TIMEOUT_LOGOUT
+    const redis = getRedisClient();
+    if (redis) {
+      await redis
+        .pipeline()
+        .del(userLocationKey(employee.id))
+        .srem(ACTIVE_FIELD_USERS_KEY, employee.id)
+        .exec()
+        .catch(() => null);
+    }
 
     // Note: Do NOT log out or destroy the session. A temporary location service
     // issue should never automatically log out the user.

@@ -50,3 +50,4 @@ yarn-error.log*
 .gsd/
 *.scratch.*
 .vercel
+.env*

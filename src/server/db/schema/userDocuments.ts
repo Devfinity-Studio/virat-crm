@@ -4,6 +4,7 @@ import {
   uuid,
   timestamp,
   integer,
+  index,
 } from "drizzle-orm/pg-core";
 import { users } from "./users";
 import { relations } from "drizzle-orm";
@@ -23,7 +24,7 @@ export const userDocuments = createTable("user_document", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
-});
+}, (table) => [index("user_document_user_id_idx").on(table.userId)]);
 
 export const userDocumentsRelations = relations(userDocuments, ({ one }) => ({
   user: one(users, {

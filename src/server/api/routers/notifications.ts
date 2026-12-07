@@ -30,8 +30,36 @@ export const notificationsRouter = createTRPCRouter({
       return ctx.db.query.notifications.findMany({
         where: eq(notifications.userId, ctx.dbUser.id),
         orderBy: (n, { desc }) => [desc(n.createdAt)],
+        limit: 50,
       });
     }),
+
+  getUnreadSummary: protectedProcedure.query(async ({ ctx }) => {
+    const [countRow] = await ctx.db
+      .select({ count: sql<number>`cast(count(*) as integer)` })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.userId, ctx.dbUser.id),
+          eq(notifications.isRead, false),
+        ),
+      );
+
+    const lowStockRow = await ctx.db.query.notifications.findFirst({
+      where: and(
+        eq(notifications.userId, ctx.dbUser.id),
+        eq(notifications.isRead, false),
+        sql`${notifications.title} ILIKE '%Low Stock%'`,
+      ),
+      columns: { id: true, title: true, message: true },
+      orderBy: (n, { desc }) => [desc(n.createdAt)],
+    });
+
+    return {
+      count: countRow?.count ?? 0,
+      unreadLowStockAlert: lowStockRow ?? null,
+    };
+  }),
 
   getUnreadCount: protectedProcedure
     .meta({

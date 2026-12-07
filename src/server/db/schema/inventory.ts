@@ -4,6 +4,7 @@ import {
   integer,
   timestamp,
   uniqueIndex,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { products } from "./products";
@@ -32,6 +33,7 @@ export const inventory = createTable(
       table.productId,
       table.branchId,
     ),
+    branchIdx: index("inventory_branch_id_idx").on(table.branchId),
   }),
 );
 

@@ -5,6 +5,7 @@ import { Upload, X, File, CheckCircle, Loader2 } from "lucide-react";
 import { api } from "@/trpc/react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 
 export interface UploadedFile {
   name: string;
@@ -19,6 +20,8 @@ interface GenericUploaderProps {
   accept?: string;
   label?: string;
   className?: string;
+  publicSignup?: boolean;
+  onUploadError?: (message: string) => void;
 }
 
 export function GenericUploader({
@@ -26,11 +29,14 @@ export function GenericUploader({
   accept = "*/*",
   label = "Upload file",
   className,
+  publicSignup = false,
+  onUploadError,
 }: GenericUploaderProps) {
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const getUploadUrl = api.storage.getUploadUrl.useMutation();
+  const getPublicSignupUploadUrl = api.storage.getPublicSignupUploadUrl.useMutation();
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -38,11 +44,22 @@ export function GenericUploader({
 
     setIsUploading(true);
     try {
-      // 1. Get presigned URL
-      const { url, key } = await getUploadUrl.mutateAsync({
-        fileName: file.name.replace(/[^a-zA-Z0-9.-]/g, "_"),
-        fileType: file.type,
-      });
+      const sanitized = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+      // 1. Get presigned URL (public scoped endpoint for unauthenticated /signup)
+      const { url, key } = publicSignup
+        ? await getPublicSignupUploadUrl.mutateAsync({
+            fileName: sanitized,
+            fileType: file.type as
+              | "image/jpeg"
+              | "image/png"
+              | "image/webp"
+              | "application/pdf",
+            fileSize: file.size,
+          })
+        : await getUploadUrl.mutateAsync({
+            fileName: sanitized,
+            fileType: file.type,
+          });
 
       // 2. Upload directly to R2
       const res = await fetch(url, {
@@ -67,9 +84,12 @@ export function GenericUploader({
         mimeType: file.type,
         size: file.size,
       });
-
     } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : "File upload failed";
       console.error("Upload error:", error);
+      toast.error(msg);
+      onUploadError?.(msg);
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) {

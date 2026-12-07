@@ -8,6 +8,12 @@ import { login, encrypt } from "@/server/lib/auth";
 import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { logSystemEvent, extractClientInfo } from "@/server/lib/audit-logger";
+import {
+  ACTIVE_FIELD_USERS_KEY,
+  LOCATION_TTL_SECONDS,
+  getRedisClient,
+  userLocationKey,
+} from "@/lib/redis";
 
 const MAX_FAILED_ATTEMPTS = 3;
 const LOCKOUT_DURATION_MS = 60 * 60 * 1000; // 1 hour lockout
@@ -355,11 +361,70 @@ export async function POST(request: Request) {
       },
     });
 
+  const sessionClaims = {
+    role: user.role,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    employeeCode: user.employeeCode,
+    email: user.email,
+    branchId: branchId ?? user.branchId,
+    profilePhoto: user.profilePhoto,
+  };
+
+  // Seed Redis live presence immediately on login for field Employees so initial
+  // "/" tRPC boot queries never race ahead of the first /api/telemetry/ping.
+  if (user.role === "Employee") {
+    const redis = getRedisClient();
+    if (redis) {
+      await redis
+        .pipeline()
+        .set(
+          userLocationKey(user.id),
+          {
+            userId: user.id,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            employeeCode: user.employeeCode ?? null,
+            email: user.email,
+            profilePhoto: user.profilePhoto ?? null,
+            role: user.role,
+            branchId:
+              (branchId ?? user.branchId) !== null &&
+              (branchId ?? user.branchId) !== undefined
+                ? String(branchId ?? user.branchId)
+                : null,
+            lat: null,
+            lng: null,
+            accuracy: null,
+            heading: null,
+            speed: null,
+            timestamp: Date.now(),
+            gpsPending: true,
+            locationPermissionStatus: "pending",
+            isOnline: true,
+            isLockedOut: false,
+            lockoutReason: null,
+            statusBadge: "OFFLINE_BUFFERING",
+          },
+          { ex: LOCATION_TTL_SECONDS },
+        )
+        .sadd(ACTIVE_FIELD_USERS_KEY, user.id)
+        .exec()
+        .catch((err) => {
+          console.warn("[Login] Redis presence seed warning:", err);
+        });
+    }
+  }
+
   // Create session
-  await login(user.id);
+  await login(user.id, sessionClaims);
 
   const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  const sessionToken = await encrypt({ userId: user.id, expires });
+  const sessionToken = await encrypt({
+    userId: user.id,
+    ...sessionClaims,
+    expires,
+  });
 
   // Log successful login
   await logSystemEvent({

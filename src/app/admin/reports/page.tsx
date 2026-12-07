@@ -21,6 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 import { generateSalesXLSX, generateAttendanceXLSX } from "@/lib/excel";
 import { generateSalesPDF, generateAttendancePDF } from "@/lib/pdf";
+import { BpsReportTab } from "./BpsReportTab";
 import { type LucideIcon } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -79,7 +80,7 @@ function ReportsPageContent() {
   const searchParams = useSearchParams();
   const initialUserId = searchParams ? searchParams.get("userId") : null;
 
-  const [activeTab, setActiveTab] = useState<"overview" | "predictive">(
+  const [activeTab, setActiveTab] = useState<"overview" | "predictive" | "bps">(
     "overview",
   );
   const [preset, setPreset] = useState<
@@ -184,9 +185,26 @@ function ReportsPageContent() {
                 Beta
               </span>
             </button>
+            <button
+              onClick={() => setActiveTab("bps")}
+              className={cn(
+                "relative flex items-center space-x-2 border-b-2 px-4 pb-4 text-sm font-semibold transition-all",
+                activeTab === "bps"
+                  ? "border-emerald-600 text-emerald-700"
+                  : "border-transparent text-gray-400 hover:text-gray-600",
+              )}
+            >
+              <BarChart3 className="h-4 w-4" />
+              <span>Branch Performance (BPS)</span>
+              <span className="ml-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold tracking-wider text-emerald-700 uppercase">
+                Excel
+              </span>
+            </button>
           </div>
 
-          {activeTab === "predictive" ? (
+          {activeTab === "bps" ? (
+            <BpsReportTab />
+          ) : activeTab === "predictive" ? (
             <div className="animate-in fade-in flex flex-col space-y-8 duration-300">
               {/* Configuration (just Scope & Target) */}
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">

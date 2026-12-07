@@ -1,6 +1,11 @@
-import { sql } from "drizzle-orm";
-import { inventory } from "@/server/db/schema";
+import { sql, inArray } from "drizzle-orm";
+import { inventory, productComponents, products } from "@/server/db/schema";
 import { checkAndNotifyLowStock } from "@/server/lib/alerts";
+import {
+  explodeSaleItemsToPhysicalSkus,
+  type BomComponentEntry,
+  type PhysicalSkuDemand,
+} from "./bomService";
 
 export interface SaleItemQuantityInput {
   quantity: number;
@@ -88,14 +93,74 @@ export function generateNextInvoiceId(
 }
 
 /**
- * Deducts stock from branch inventory and triggers low stock alerts.
+ * Resolves sale line items into physical SKU quantities by expanding any
+ * Combi-Pack products via `product_component` BOM entries.
+ */
+export async function resolveExplodedStockItems(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  tx: any,
+  items: { productId: number; quantity: number }[],
+): Promise<PhysicalSkuDemand[]> {
+  if (items.length === 0) return [];
+  const productIds = Array.from(new Set(items.map((i) => i.productId)));
+
+  if (!tx?.query?.productComponents || !tx?.query?.products) {
+    return items.map((i) => ({ productId: i.productId, quantity: i.quantity }));
+  }
+
+  const [productRows, componentRows] = await Promise.all([
+    tx.query.products.findMany({
+      where: inArray(products.id, productIds),
+      columns: { id: true, productType: true },
+    }),
+    tx.query.productComponents.findMany({
+      where: inArray(productComponents.comboProductId, productIds),
+    }),
+  ]);
+
+  const typeMap = new Map<number, string>(
+    (productRows as { id: number; productType: string }[]).map((p) => [
+      p.id,
+      p.productType,
+    ]),
+  );
+
+  const componentMap = new Map<number, BomComponentEntry[]>();
+  for (const row of componentRows as {
+    comboProductId: number;
+    componentProductId: number;
+    quantityPerPack: number;
+  }[]) {
+    const list = componentMap.get(row.comboProductId) ?? [];
+    list.push({
+      componentProductId: row.componentProductId,
+      quantityPerPack: row.quantityPerPack,
+    });
+    componentMap.set(row.comboProductId, list);
+  }
+
+  return explodeSaleItemsToPhysicalSkus(
+    items.map((item) => ({
+      productId: item.productId,
+      quantity: item.quantity,
+      productType: typeMap.get(item.productId) ?? "single",
+    })),
+    componentMap,
+  );
+}
+
+/**
+ * Deducts stock from branch inventory (BOM-exploded for Combi Packs) and triggers low stock alerts.
  */
 export async function decrementInventoryStock(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   tx: any,
   branchId: number,
   items: { productId: number; quantity: number }[],
-): Promise<void> {
-  for (const item of items) {
+): Promise<PhysicalSkuDemand[]> {
+  const physicalItems = await resolveExplodedStockItems(tx, items);
+
+  for (const item of physicalItems) {
     if (item.quantity <= 0) continue;
 
     await tx
@@ -112,17 +177,22 @@ export async function decrementInventoryStock(
 
     await checkAndNotifyLowStock(tx, branchId, item.productId);
   }
+
+  return physicalItems;
 }
 
 /**
- * Restores stock back to branch inventory (used during sale updates or cancellations).
+ * Restores stock back to branch inventory (BOM-exploded for Combi Packs, used during sale updates or cancellations).
  */
 export async function restoreInventoryStock(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   tx: any,
   branchId: number,
   items: { productId: number; quantity: number }[],
-): Promise<void> {
-  for (const item of items) {
+): Promise<PhysicalSkuDemand[]> {
+  const physicalItems = await resolveExplodedStockItems(tx, items);
+
+  for (const item of physicalItems) {
     if (item.quantity <= 0) continue;
 
     await tx
@@ -137,4 +207,6 @@ export async function restoreInventoryStock(
         set: { quantity: sql`${inventory.quantity} + ${item.quantity}` },
       });
   }
+
+  return physicalItems;
 }

@@ -4,6 +4,7 @@ import {
   varchar,
   uuid,
   primaryKey,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { users } from "./users";
@@ -24,6 +25,7 @@ export const saleAssignments = createTable(
   },
   (table) => ({
     pk: primaryKey({ columns: [table.saleId, table.userId, table.role] }),
+    userIdIdx: index("sale_assignment_user_id_idx").on(table.userId),
   }),
 );
 

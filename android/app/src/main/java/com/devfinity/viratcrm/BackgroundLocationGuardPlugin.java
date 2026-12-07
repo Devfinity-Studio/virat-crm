@@ -1,8 +1,10 @@
 package com.devfinity.viratcrm;
 
 import android.Manifest;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -49,6 +51,71 @@ import com.getcapacitor.annotation.Permission;
 )
 public class BackgroundLocationGuardPlugin extends Plugin {
     private static final String TAG = "ViratLocationGuard";
+    private BroadcastReceiver providersChangedReceiver;
+    private BroadcastReceiver forceLogoutReceiver;
+
+    @Override
+    public void load() {
+        super.load();
+        Context context = getContext();
+
+        providersChangedReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent intent) {
+                if (intent != null && LocationManager.PROVIDERS_CHANGED_ACTION.equals(intent.getAction())) {
+                    GpsDeadmanHelper.handleProviderStateChanged(ctx);
+                }
+            }
+        };
+        ContextCompat.registerReceiver(
+                context,
+                providersChangedReceiver,
+                new IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION),
+                ContextCompat.RECEIVER_EXPORTED
+        );
+
+        forceLogoutReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent intent) {
+                String reason = intent != null ? intent.getStringExtra("reason") : GpsDeadmanHelper.LOGOUT_REASON;
+                JSObject payload = new JSObject();
+                payload.put("reason", reason != null ? reason : GpsDeadmanHelper.LOGOUT_REASON);
+                notifyListeners("forceLogout", payload, true);
+            }
+        };
+        ContextCompat.registerReceiver(
+                context,
+                forceLogoutReceiver,
+                new IntentFilter(GpsDeadmanHelper.ACTION_FORCE_LOGOUT),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+        );
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        if (GpsDeadmanHelper.checkAndEnforceExpiry(getContext())) {
+            JSObject payload = new JSObject();
+            payload.put("reason", GpsDeadmanHelper.LOGOUT_REASON);
+            notifyListeners("forceLogout", payload, true);
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        Context context = getContext();
+        try {
+            if (providersChangedReceiver != null) {
+                context.unregisterReceiver(providersChangedReceiver);
+                providersChangedReceiver = null;
+            }
+            if (forceLogoutReceiver != null) {
+                context.unregisterReceiver(forceLogoutReceiver);
+                forceLogoutReceiver = null;
+            }
+        } catch (Exception ignored) {}
+        super.handleOnDestroy();
+    }
 
     @PluginMethod
     public void checkRequirements(PluginCall call) {
@@ -266,16 +333,36 @@ public class BackgroundLocationGuardPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void flushShiftBatch(PluginCall call) {
+        try {
+            Context context = getContext();
+            Intent flushIntent = new Intent(context, LocationService.class);
+            flushIntent.setAction(LocationService.ACTION_FLUSH_BATCH);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(flushIntent);
+            } else {
+                context.startService(flushIntent);
+            }
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Failed to flush shift batch: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
     public void checkForceLogout(PluginCall call) {
         try {
             Context context = getContext();
-            SharedPreferences prefs = context.getSharedPreferences("virat_prefs", Context.MODE_PRIVATE);
-            boolean forceLogout = prefs.getBoolean("session_force_logged_out", false);
-            String reason = prefs.getString("lockout_reason", "Offline grace period (20 minutes) expired.");
+            GpsDeadmanHelper.checkAndEnforceExpiry(context);
+            SharedPreferences prefs = context.getSharedPreferences(GpsDeadmanHelper.PREFS_NAME, Context.MODE_PRIVATE);
+            boolean forceLogout = prefs.getBoolean(GpsDeadmanHelper.KEY_FORCE_LOGOUT, false);
+            String reason = prefs.getString(GpsDeadmanHelper.KEY_LOCKOUT_REASON, GpsDeadmanHelper.LOGOUT_REASON);
 
             if (forceLogout) {
                 // Clear the flag so it only triggers once
-                prefs.edit().remove("session_force_logged_out").apply();
+                prefs.edit().remove(GpsDeadmanHelper.KEY_FORCE_LOGOUT).apply();
             }
 
             JSObject ret = new JSObject();
@@ -305,7 +392,7 @@ public class BackgroundLocationGuardPlugin extends Plugin {
             JSObject ret = new JSObject();
             ret.put("name", "VBPL");
             ret.put("packageId", context.getPackageName());
-            ret.put("versionName", pInfo.versionName != null ? pInfo.versionName : "1.1.5");
+            ret.put("versionName", pInfo.versionName != null ? pInfo.versionName : "1.1.6");
             ret.put("versionCode", buildNumber);
             call.resolve(ret);
         } catch (Exception e) {

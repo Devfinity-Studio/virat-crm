@@ -335,7 +335,8 @@ export const locationRouter = createTRPCRouter({
       trackingStatuses.map((s) => [s.employeeId, s]),
     );
 
-    // Also fetch latest location points from employeeLocations as fallback
+    // Fetch bounded latest location points (last 24h, capped) as fallback
+    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const latestLocations = await ctx.db
       .select({
         employeeId: employeeLocations.employeeId,
@@ -347,7 +348,9 @@ export const locationRouter = createTRPCRouter({
         recordedAt: employeeLocations.recordedAt,
       })
       .from(employeeLocations)
-      .orderBy(desc(employeeLocations.recordedAt));
+      .where(gte(employeeLocations.recordedAt, twentyFourHoursAgo))
+      .orderBy(desc(employeeLocations.recordedAt))
+      .limit(500);
 
     const latestLocationMap = new Map<string, (typeof latestLocations)[0]>();
     for (const loc of latestLocations) {

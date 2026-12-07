@@ -39,9 +39,9 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
     retry: false,
   });
 
-  const { data: notifications = [], refetch } =
-    api.notifications.getMyNotifications.useQuery(undefined, {
-      refetchInterval: 15000,
+  const { data: unreadSummary, refetch } =
+    api.notifications.getUnreadSummary.useQuery(undefined, {
+      refetchInterval: 30000,
     });
   const markAsRead = api.notifications.markAsRead.useMutation({
     onSuccess: () => void refetch(),
@@ -49,9 +49,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
 
   const isSystemLocked = error?.message?.includes("SYSTEM_LOCKED");
 
-  const unreadLowStockAlert = notifications.find(
-    (n) => !n.isRead && n.title.includes("Low Stock"),
-  );
+  const unreadLowStockAlert = unreadSummary?.unreadLowStockAlert ?? null;
 
   if (isSystemLocked) {
     return <SuspendedView />;

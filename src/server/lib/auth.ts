@@ -8,6 +8,13 @@ const key = new TextEncoder().encode(secretKey);
 
 export interface SessionPayload extends JWTPayload {
   userId: string;
+  role?: string;
+  firstName?: string;
+  lastName?: string;
+  employeeCode?: string | null;
+  email?: string;
+  branchId?: number | string | null;
+  profilePhoto?: string | null;
   expires: Date | string | number;
 }
 
@@ -26,10 +33,13 @@ export async function decrypt(input: string): Promise<SessionPayload> {
   return payload as SessionPayload;
 }
 
-export async function login(userId: string) {
+export async function login(
+  userId: string,
+  claims?: Omit<Partial<SessionPayload>, "userId" | "expires">,
+) {
   // Create the session
   const expires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
-  const session = await encrypt({ userId, expires });
+  const session = await encrypt({ userId, ...claims, expires });
 
   // Save the session in a cookie
   (await cookies()).set("session", session, {

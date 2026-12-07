@@ -3,12 +3,14 @@ import LiveTeamMap from "@/app/_components/maps/LiveTeamMap";
 import { Users, MapPin, Activity } from "lucide-react";
 import { FeatureGate } from "@/app/_components/auth/FeatureGate";
 import { Suspense } from "react";
-import { api } from "@/trpc/server";
+import { readLiveTelemetryFromRedis } from "@/lib/redis";
 import { db } from "@/server/db";
 import { format } from "date-fns";
 
+export const dynamic = "force-dynamic";
+
 export default async function LiveMapPage() {
-  const activeAgents = await api.location.getLiveTeam();
+  const { team: activeAgents } = await readLiveTelemetryFromRedis();
   const onFieldCount = activeAgents.filter(
     (a) => a.tracking.statusBadge === "ONLINE_TRACKING",
   ).length;

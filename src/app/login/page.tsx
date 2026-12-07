@@ -25,6 +25,8 @@ function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const signupSuccess = searchParams.get("signup") === "success";
+  const signupPending = searchParams.get("signup") === "pending";
+  const gpsTimeoutReason = searchParams.get("reason") === "GPS_TIMEOUT_LOGOUT";
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,6 +138,31 @@ function LoginContent() {
                 className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center text-sm font-medium text-emerald-800"
               >
                 Account created successfully! Please sign in below.
+              </motion.div>
+            )}
+
+            {signupPending && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="mb-6 rounded-xl border border-blue-200 bg-blue-50 p-4 text-center text-sm font-medium text-blue-900"
+              >
+                Registration submitted for Admin approval. You can sign in once an Admin approves your account.
+              </motion.div>
+            )}
+
+            {gpsTimeoutReason && !error && (
+              <motion.div
+                initial={{ opacity: 0, x: -6 }}
+                animate={{ opacity: 1, x: 0 }}
+                className="mb-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-900"
+              >
+                <AlertCircle className="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
+                <div className="flex-1">
+                  <p>
+                    Session expired: Location services were turned off for more than 15 minutes
+                  </p>
+                </div>
               </motion.div>
             )}
 

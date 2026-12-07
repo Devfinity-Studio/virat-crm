@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
+import type { LiveTeamViewItem } from "@/lib/redis";
 import dynamic from "next/dynamic";
 import "leaflet/dist/leaflet.css";
 import { api } from "@/trpc/react";
@@ -67,20 +68,43 @@ export default function LiveTeamMap() {
     });
   }, []);
 
-  // Poll live team every 12 seconds
-  const {
-    data: teamLocations = [],
-    isLoading: isLoadingTeam,
-    refetch: refetchTeam,
-  } = api.location.getLiveTeam.useQuery(undefined, {
-    refetchInterval: 12000,
-  });
+  // Poll live team exclusively from Upstash Redis (zero Neon DB queries)
+  const [teamLocations, setTeamLocations] = useState<LiveTeamViewItem[]>([]);
+  const [isLoadingTeam, setIsLoadingTeam] = useState(true);
 
-  // Poll alerts every 10 seconds
+  const refetchTeam = useCallback(async () => {
+    try {
+      const res = await fetch("/api/telemetry/live", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = (await res.json()) as { team?: LiveTeamViewItem[] };
+      if (Array.isArray(json.team)) {
+        setTeamLocations(json.team);
+      }
+    } catch {
+      // Non-fatal poll error
+    } finally {
+      setIsLoadingTeam(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refetchTeam();
+    const interval = setInterval(() => {
+      if (
+        typeof document === "undefined" ||
+        document.visibilityState === "visible"
+      ) {
+        void refetchTeam();
+      }
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [refetchTeam]);
+
+  // Poll alerts every 45 seconds (visibility-aware)
   const { data: alerts = [], refetch: refetchAlerts } =
     api.location.getAdminAlerts.useQuery(
       { limit: 30, unreadOnly: false },
-      { refetchInterval: 10000 },
+      { refetchInterval: 45000 },
     );
 
   const markAlertReadMutation = api.location.markAlertRead.useMutation({

@@ -100,6 +100,8 @@ export const sales = createTable(
       table.branchId,
       table.createdAt,
     ),
+    customerIdx: index("sales_customer_id_idx").on(table.customerId),
+    managerIdx: index("sales_manager_id_idx").on(table.managerId),
   }),
 );
 
