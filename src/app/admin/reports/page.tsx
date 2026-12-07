@@ -126,14 +126,6 @@ function ReportsPageContent() {
       { enabled: activeTab === "predictive" },
     );
 
-  const utils = api.useUtils();
-  const seedMutation = api.reports.seedFakeLocationLogs.useMutation({
-    onSuccess: async () => {
-      await utils.reports.getReportData.invalidate();
-      alert("Fake location logs seeded successfully!");
-    },
-  });
-
   const handleDownloadSales = async () => {
     if (!reportData?.sales) return;
     const filename = `Sales_Report_${scope}_${preset}_${new Date().toISOString().split("T")[0]}`;
@@ -874,25 +866,6 @@ function ReportsPageContent() {
                     >
                       <Download className="h-4 w-4" />
                       <span>Export Attendance PDF</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        if (!targetId) {
-                          alert(
-                            "Please select a specific Target Entity to seed logs.",
-                          );
-                          return;
-                        }
-                        seedMutation.mutate({ targetId });
-                      }}
-                      disabled={seedMutation.isPending}
-                      className="no-print flex items-center space-x-2 rounded-xl bg-orange-600 px-5 py-2 text-sm font-bold text-white shadow-sm transition-all hover:bg-orange-700 active:scale-95 disabled:opacity-50"
-                    >
-                      <span>
-                        {seedMutation.isPending
-                          ? "Seeding..."
-                          : "Seed Fake Data"}
-                      </span>
                     </button>
                   </div>
                 </div>
