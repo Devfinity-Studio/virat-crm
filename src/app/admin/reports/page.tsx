@@ -46,7 +46,8 @@ interface YearlyStat {
 
 const PRESETS = [
   { value: "today", label: "Daily" },
-  { value: "30d", label: "Monthly" },
+  { value: "30d", label: "30 Days" },
+  { value: "month", label: "By Month" },
   { value: "quarter", label: "Quarterly" },
   { value: "year", label: "Yearly" },
   { value: "all", label: "Lifetime" },
@@ -88,20 +89,29 @@ function ReportsPageContent() {
     initialUserId ? "overview" : "bps",
   );
   const [preset, setPreset] = useState<
-    "today" | "7d" | "30d" | "quarter" | "year" | "all"
+    "today" | "7d" | "30d" | "quarter" | "year" | "all" | "month"
   >(initialUserId ? "30d" : "all");
+  const [selectedMonth, setSelectedMonth] = useState<string>("2026-09");
   const [scope, setScope] = useState<
     "individual" | "team" | "management" | "branch"
   >(initialUserId ? "individual" : "branch");
+  const [branchId, setBranchId] = useState<number | null>(null);
   const [targetId, setTargetId] = useState<string | null>(initialUserId);
   const [previewTab, setPreviewTab] = useState<"sales" | "location">("sales");
 
+  const { data: branches = [] } = api.inventory.getBranches.useQuery();
+  const { data: availableMonths = [] } =
+    api.reports.getAvailableBpsMonths.useQuery(
+      branchId ? { branchId } : undefined,
+    );
   const { data: selectableUsers } = api.reports.getSelectableUsers.useQuery();
   const { data: reportData, isLoading } = api.reports.getReportData.useQuery(
     {
       preset,
       scope,
-      targetId: targetId ?? undefined,
+      branchId: scope === "branch" ? branchId : undefined,
+      month: preset === "month" ? selectedMonth : undefined,
+      targetId: scope !== "branch" ? (targetId ?? undefined) : undefined,
     },
     { enabled: !!scope },
   );
@@ -109,8 +119,9 @@ function ReportsPageContent() {
   const { data: forecastData, isLoading: isForecastLoading } =
     api.reports.getSalesForecast.useQuery(
       {
-        scope: scope === "branch" ? "individual" : scope,
-        targetId: targetId ?? undefined,
+        scope,
+        branchId: scope === "branch" ? branchId : undefined,
+        targetId: scope !== "branch" ? (targetId ?? undefined) : undefined,
       },
       { enabled: activeTab === "predictive" },
     );
@@ -237,17 +248,38 @@ function ReportsPageContent() {
                   </div>
                 </div>
 
-                {/* Target Selection */}
+                {/* Target / Branch Selection */}
                 <div className="space-y-4 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
                   <div className="flex items-center space-x-2 font-semibold text-green-600">
                     <Users className="h-5 w-5" />
-                    <span>Target Entity</span>
+                    <span>
+                      {scope === "branch" ? "Branch Filter" : "Target Entity"}
+                    </span>
                   </div>
-                  <TargetUserSelect
-                    targetId={targetId}
-                    setTargetId={setTargetId}
-                    selectableUsers={selectableUsers}
-                  />
+                  {scope === "branch" ? (
+                    <select
+                      value={branchId ?? ""}
+                      onChange={(e) =>
+                        setBranchId(
+                          e.target.value ? Number(e.target.value) : null,
+                        )
+                      }
+                      className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-800 focus:ring-2 focus:ring-green-500"
+                    >
+                      <option value="">All Branches</option>
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <TargetUserSelect
+                      targetId={targetId}
+                      setTargetId={setTargetId}
+                      selectableUsers={selectableUsers}
+                    />
+                  )}
                 </div>
               </div>
 
@@ -258,7 +290,7 @@ function ReportsPageContent() {
                   value={
                     isForecastLoading
                       ? "Analyzing..."
-                      : `â‚¹${forecastData?.stats.nextMonthRevenue.toLocaleString() ?? "0"}`
+                      : `₹${(forecastData?.stats.nextMonthRevenue ?? 0).toLocaleString("en-IN")}`
                   }
                   icon={TrendingUp}
                   color="blue"
@@ -278,7 +310,7 @@ function ReportsPageContent() {
                   value={
                     isForecastLoading
                       ? "Analyzing..."
-                      : `${forecastData?.stats.confidence ?? 50}% RÂ² Score`
+                      : `${forecastData?.stats.confidence ?? 50}% R² Score`
                   }
                   icon={CheckCircle2}
                   color="green"
@@ -354,7 +386,7 @@ function ReportsPageContent() {
                           stroke="#94a3b8"
                           fontSize={11}
                           tickFormatter={(v) =>
-                            `â‚¹${v >= 1000 ? v / 1000 + "k" : v}`
+                            `₹${v >= 1000 ? v / 1000 + "k" : v}`
                           }
                         />
                         <ChartTooltip
@@ -365,7 +397,7 @@ function ReportsPageContent() {
                                 ? Number(value)
                                 : null;
                             return [
-                              numVal ? `â‚¹${numVal.toLocaleString()}` : "N/A",
+                              numVal ? `₹${numVal.toLocaleString("en-IN")}` : "N/A",
                               String(name),
                             ];
                           }}
@@ -470,13 +502,13 @@ function ReportsPageContent() {
                               {f.period}
                             </td>
                             <td className="px-6 py-4 text-sm font-medium text-red-600">
-                              â‚¹{f.pessimistic.toLocaleString()}
+                              ₹{f.pessimistic.toLocaleString("en-IN")}
                             </td>
                             <td className="px-6 py-4 text-sm font-bold text-indigo-600">
-                              â‚¹{f.revenue.toLocaleString()}
+                              ₹{f.revenue.toLocaleString("en-IN")}
                             </td>
                             <td className="px-6 py-4 text-sm font-medium text-green-600">
-                              â‚¹{f.optimistic.toLocaleString()}
+                              ₹{f.optimistic.toLocaleString("en-IN")}
                             </td>
                             <td className="px-6 py-4">
                               <span
@@ -518,6 +550,7 @@ function ReportsPageContent() {
                     {PRESETS.map((p) => (
                       <button
                         key={p.value}
+                        type="button"
                         onClick={() => setPreset(p.value)}
                         className={cn(
                           "rounded-xl px-4 py-2 text-sm font-medium transition-all",
@@ -530,6 +563,31 @@ function ReportsPageContent() {
                       </button>
                     ))}
                   </div>
+                  {preset === "month" && (
+                    <div className="flex flex-wrap items-center gap-2 pt-2">
+                      <input
+                        type="month"
+                        value={selectedMonth}
+                        onChange={(e) => setSelectedMonth(e.target.value)}
+                        className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-semibold text-gray-800"
+                      />
+                      {availableMonths.map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setSelectedMonth(m)}
+                          className={cn(
+                            "rounded-full px-2.5 py-1 text-xs font-semibold transition-all",
+                            selectedMonth === m
+                              ? "bg-blue-600 text-white"
+                              : "bg-gray-100 text-gray-600 hover:bg-gray-200",
+                          )}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Scope Selection */}
@@ -542,6 +600,7 @@ function ReportsPageContent() {
                     {SCOPES.map((s) => (
                       <button
                         key={s.value}
+                        type="button"
                         onClick={() => setScope(s.value)}
                         className={cn(
                           "flex items-center space-x-2 rounded-xl px-4 py-2 text-sm font-medium transition-all",
@@ -557,17 +616,38 @@ function ReportsPageContent() {
                   </div>
                 </div>
 
-                {/* Target Selection */}
+                {/* Target / Branch Selection */}
                 <div className="space-y-4 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm">
                   <div className="flex items-center space-x-2 font-semibold text-green-600">
                     <Users className="h-5 w-5" />
-                    <span>Target Entity</span>
+                    <span>
+                      {scope === "branch" ? "Branch Filter" : "Target Entity"}
+                    </span>
                   </div>
-                  <TargetUserSelect
-                    targetId={targetId}
-                    setTargetId={setTargetId}
-                    selectableUsers={selectableUsers}
-                  />
+                  {scope === "branch" ? (
+                    <select
+                      value={branchId ?? ""}
+                      onChange={(e) =>
+                        setBranchId(
+                          e.target.value ? Number(e.target.value) : null,
+                        )
+                      }
+                      className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-800 focus:ring-2 focus:ring-green-500"
+                    >
+                      <option value="">All Branches</option>
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <TargetUserSelect
+                      targetId={targetId}
+                      setTargetId={setTargetId}
+                      selectableUsers={selectableUsers}
+                    />
+                  )}
                 </div>
               </div>
 
@@ -823,19 +903,23 @@ function ReportsPageContent() {
                       <table className="w-full text-left">
                         <thead className="bg-gray-50 text-xs font-bold tracking-wider text-gray-500 uppercase">
                           <tr>
-                            <th className="px-6 py-4">Order #</th>
-                            <th className="px-6 py-4">Employee</th>
-                            <th className="px-6 py-4">Customer</th>
-                            <th className="px-6 py-4">Amount</th>
-                            <th className="px-6 py-4">Status</th>
-                            <th className="px-6 py-4">Date</th>
+                            <th className="px-4 py-4">Order #</th>
+                            <th className="px-4 py-4">Type</th>
+                            <th className="px-4 py-4">Branch</th>
+                            <th className="px-4 py-4">Employee</th>
+                            <th className="px-4 py-4">Customer</th>
+                            <th className="px-4 py-4 text-right">Invoice</th>
+                            <th className="px-4 py-4 text-right">Collected</th>
+                            <th className="px-4 py-4 text-right">Balance</th>
+                            <th className="px-4 py-4">Status</th>
+                            <th className="px-4 py-4">Date</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-50">
                           {isLoading ? (
                             <tr>
                               <td
-                                colSpan={6}
+                                colSpan={10}
                                 className="px-6 py-12 text-center text-gray-400"
                               >
                                 Loading intelligence data...
@@ -844,57 +928,79 @@ function ReportsPageContent() {
                           ) : reportData?.sales.length === 0 ? (
                             <tr>
                               <td
-                                colSpan={6}
+                                colSpan={10}
                                 className="px-6 py-12 text-center text-gray-400"
                               >
                                 No data found for this selection.
                               </td>
                             </tr>
                           ) : (
-                            reportData?.sales.slice(0, 10).map((s) => (
-                              <tr
-                                key={s.orderNumber}
-                                className="transition-colors hover:bg-gray-50/50"
-                              >
-                                <td className="px-6 py-4 font-mono font-medium text-blue-600">
-                                  {s.orderNumber}
-                                </td>
-                                <td className="px-6 py-4 text-sm font-medium">
-                                  {s.userName}
-                                </td>
-                                <td className="px-6 py-4 text-sm text-gray-600">
-                                  {s.customerName}
-                                </td>
-                                <td className="px-6 py-4 text-sm font-bold">
-                                  â‚¹
-                                  {parseFloat(s.invoiceAmount).toLocaleString()}
-                                </td>
-                                <td className="px-6 py-4">
-                                  <span
-                                    className={cn(
-                                      "rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wider uppercase",
-                                      s.status === "Approved"
-                                        ? "bg-green-100 text-green-700"
-                                        : "bg-yellow-100 text-yellow-700",
+                            reportData?.sales.slice(0, 15).map((s) => {
+                              const collectedAmt =
+                                (parseFloat(s.receivedAmount ?? "0") || 0) +
+                                (parseFloat(s.advancePaymentAmount ?? "0") || 0);
+                              return (
+                                <tr
+                                  key={s.orderNumber}
+                                  className="transition-colors hover:bg-gray-50/50"
+                                >
+                                  <td className="px-4 py-4 font-mono text-xs font-medium text-blue-600">
+                                    {s.orderNumber}
+                                  </td>
+                                  <td className="px-4 py-4 text-xs font-semibold text-gray-600">
+                                    {s.registerType ?? "Sale"}
+                                  </td>
+                                  <td className="px-4 py-4 text-xs text-gray-600">
+                                    {s.branchName}
+                                  </td>
+                                  <td className="px-4 py-4 text-sm font-medium">
+                                    {s.userName}
+                                  </td>
+                                  <td className="px-4 py-4 text-sm text-gray-600">
+                                    {s.customerName ?? "—"}
+                                  </td>
+                                  <td className="px-4 py-4 text-right text-sm font-bold">
+                                    ₹
+                                    {parseFloat(s.invoiceAmount).toLocaleString(
+                                      "en-IN",
                                     )}
-                                  >
-                                    {s.status}
-                                  </span>
-                                </td>
-                                <td className="px-6 py-4 text-xs text-gray-400">
-                                  {new Date(s.date).toLocaleDateString()}
-                                </td>
-                              </tr>
-                            ))
+                                  </td>
+                                  <td className="px-4 py-4 text-right text-sm font-medium text-emerald-700">
+                                    ₹{collectedAmt.toLocaleString("en-IN")}
+                                  </td>
+                                  <td className="px-4 py-4 text-right text-sm font-medium text-red-600">
+                                    ₹
+                                    {parseFloat(s.balanceAmount).toLocaleString(
+                                      "en-IN",
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-4">
+                                    <span
+                                      className={cn(
+                                        "rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wider uppercase",
+                                        s.status === "Approved"
+                                          ? "bg-green-100 text-green-700"
+                                          : "bg-yellow-100 text-yellow-700",
+                                      )}
+                                    >
+                                      {s.status}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-4 text-xs text-gray-400">
+                                    {new Date(s.date).toLocaleDateString()}
+                                  </td>
+                                </tr>
+                              );
+                            })
                           )}
                           {reportData?.sales &&
-                            reportData.sales.length > 10 && (
+                            reportData.sales.length > 15 && (
                               <tr className="no-print">
                                 <td
-                                  colSpan={6}
+                                  colSpan={10}
                                   className="px-6 py-4 text-center text-xs text-gray-400 italic"
                                 >
-                                  Previewing first 10 records. Download full
+                                  Previewing first 15 records. Download full
                                   XLSX for complete data.
                                 </td>
                               </tr>
