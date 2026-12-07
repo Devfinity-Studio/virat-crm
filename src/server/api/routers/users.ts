@@ -22,6 +22,7 @@ import { notifyAdmins } from "@/server/lib/monitoring";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { r2Client, BUCKET_NAME } from "@/server/lib/r2";
+import { parseSrEmployeesFromWorkbook } from "@/server/lib/services/srEmployeeParser";
 
 const REQUIRED_SIGNUP_DOCS = [
   "10th marksheet",
@@ -1274,4 +1275,116 @@ export const usersRouter = createTRPCRouter({
 
     return [];
   }),
+
+  bulkImportSrEmployees: protectedProcedure
+    .input(
+      z.object({
+        fileBase64: z.string().min(10),
+        branchId: z.number(),
+        defaultPassword: z.string().min(4).default("EMP001"),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (
+        ctx.dbUser.role !== "Admin" &&
+        ctx.dbUser.role !== "Developer"
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only Admins or Developers can bulk import employees.",
+        });
+      }
+
+      const buffer = Buffer.from(input.fileBase64, "base64");
+      const { employees, skippedBlankECodeCount } =
+        await parseSrEmployeesFromWorkbook(buffer);
+
+      if (employees.length === 0) {
+        return {
+          parsed: 0,
+          skippedBlankECodeCount,
+          created: 0,
+          skippedExisting: 0,
+          managersLinked: 0,
+        };
+      }
+
+      const passwordHash = await bcrypt.hash(input.defaultPassword, 10);
+
+      return ctx.db.transaction(async (tx) => {
+        const existingUsers = await tx.query.users.findMany({
+          columns: { id: true, employeeCode: true },
+        });
+        const idByCode = new Map<string, string>();
+        for (const u of existingUsers) {
+          if (u.employeeCode) {
+            idByCode.set(u.employeeCode.trim().toLowerCase(), u.id);
+          }
+        }
+
+        let created = 0;
+        let skippedExisting = 0;
+        let managersLinked = 0;
+
+        for (const emp of employees) {
+          const key = emp.employeeCode.trim().toLowerCase();
+          if (idByCode.has(key)) {
+            skippedExisting++;
+            continue;
+          }
+
+          const [inserted] = await tx
+            .insert(users)
+            .values({
+              firstName: emp.firstName,
+              lastName: emp.lastName,
+              email: `emp-${emp.employeeCode.toLowerCase()}@viratbio.local`,
+              employeeCode: emp.employeeCode,
+              password: passwordHash,
+              role: emp.role,
+              joiningRole: emp.joiningRole,
+              joiningDate: emp.joiningDate,
+              branchId: input.branchId,
+              isActive: true,
+            })
+            .onConflictDoNothing()
+            .returning({ id: users.id });
+
+          if (inserted?.id) {
+            idByCode.set(key, inserted.id);
+            created++;
+          } else {
+            skippedExisting++;
+          }
+        }
+
+        for (const emp of employees) {
+          if (!emp.managerEmployeeCode) continue;
+          const userId = idByCode.get(emp.employeeCode.trim().toLowerCase());
+          const managerId = idByCode.get(
+            emp.managerEmployeeCode.trim().toLowerCase(),
+          );
+          if (!userId || !managerId || userId === managerId) continue;
+
+          const existingLink = await tx.query.userManagers.findFirst({
+            where: and(
+              eq(userManagers.userId, userId),
+              eq(userManagers.managerId, managerId),
+            ),
+          });
+          if (!existingLink) {
+            await tx.insert(userManagers).values({ userId, managerId });
+            managersLinked++;
+          }
+        }
+
+        return {
+          parsed: employees.length,
+          skippedBlankECodeCount,
+          created,
+          skippedExisting,
+          managersLinked,
+        };
+      });
+    }),
 });
