@@ -93,19 +93,34 @@ export const reportsRouter = createTRPCRouter({
   getReportData: featureProtectedProcedure("reports")
     .input(
       z.object({
-        preset: z.enum(["today", "7d", "30d", "quarter", "year", "all"]),
+        preset: z.enum(["today", "7d", "30d", "quarter", "year", "all", "month"]),
         scope: z.enum(["individual", "team", "management", "branch"]),
         targetId: z.string().uuid().optional(),
-        branchId: z.number().optional(),
+        branchId: z.number().nullable().optional(),
+        month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
       }),
     )
     .query(async ({ ctx, input }) => {
-      const { start, end } = getDateRange(input.preset);
+      let start: Date;
+      let end: Date;
+      if (input.preset === "month") {
+        const now = new Date();
+        const mStr =
+          input.month ??
+          `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+        const [yStr, monStr] = mStr.split("-");
+        const y = Number(yStr);
+        const m = Number(monStr);
+        start = new Date(Date.UTC(y, m - 1, 1, 0, 0, 0, 0));
+        end = new Date(Date.UTC(y, m, 0, 23, 59, 59, 999));
+      } else {
+        ({ start, end } = getDateRange(input.preset));
+      }
 
       // 1. Identify Target Users based on Scope (enforcing REP-01, REP-02, REP-03)
       const targetUserIds = await resolveReportTargetUsers(ctx, input);
 
-      if (targetUserIds.length === 0 && input.scope !== "individual") {
+      if (targetUserIds.length === 0) {
         return {
           sales: [],
           attendance: [],
@@ -123,8 +138,6 @@ export const reportsRouter = createTRPCRouter({
         };
       }
 
-      const effectiveDateExpr = sql`COALESCE(${sales.orderDate}, ${sales.createdAt})`;
-
       // 2. Fetch Sales Data (matching direct userId OR Employee saleAssignments, deduplicated by sale id)
       const rawSalesData = await ctx.db
         .select({
@@ -137,7 +150,7 @@ export const reportsRouter = createTRPCRouter({
           receivedAmount: sales.receivedAmount,
           balanceAmount: sales.balanceAmount,
           status: sales.status,
-          date: effectiveDateExpr,
+          date: sales.orderDate,
           branchName: branches.name,
           userName: sql<string>`COALESCE(${users.firstName} || ' ' || ${users.lastName}, 'Staff')`,
         })
@@ -157,10 +170,11 @@ export const reportsRouter = createTRPCRouter({
               inArray(sales.userId, targetUserIds),
               inArray(saleAssignments.userId, targetUserIds),
             ),
-            gte(effectiveDateExpr, start),
-            lte(effectiveDateExpr, end),
+            gte(sales.orderDate, start),
+            lte(sales.orderDate, end),
           ),
-        );
+        )
+        .orderBy(desc(sales.orderDate));
 
       const salesMap = new Map<number, (typeof rawSalesData)[number]>();
       for (const row of rawSalesData) {
@@ -403,14 +417,14 @@ export const reportsRouter = createTRPCRouter({
       z.object({
         scope: z.enum(["individual", "team", "management", "branch"]),
         targetId: z.string().uuid().optional(),
-        branchId: z.number().optional(),
+        branchId: z.number().nullable().optional(),
       }),
     )
     .query(async ({ ctx, input }) => {
       // 1. Identify Target Users based on Scope (enforcing REP-01, REP-02, REP-03)
       const targetUserIds = await resolveReportTargetUsers(ctx, input);
 
-      if (targetUserIds.length === 0 && input.scope !== "individual") {
+      if (targetUserIds.length === 0) {
         return {
           history: [],
           forecast: [],
@@ -424,13 +438,14 @@ export const reportsRouter = createTRPCRouter({
       twelveMonthsAgo.setDate(1);
       twelveMonthsAgo.setHours(0, 0, 0, 0);
 
-      const salesData = await ctx.db
+      const rawForecastSales = await ctx.db
         .select({
+          id: sales.id,
           invoiceAmount: sales.invoiceAmount,
-          date: sales.createdAt,
+          date: sales.orderDate,
         })
         .from(sales)
-        .innerJoin(
+        .leftJoin(
           saleAssignments,
           and(
             eq(sales.id, saleAssignments.saleId),
@@ -439,10 +454,19 @@ export const reportsRouter = createTRPCRouter({
         )
         .where(
           and(
-            inArray(saleAssignments.userId, targetUserIds),
-            gte(sales.createdAt, twelveMonthsAgo),
+            or(
+              inArray(sales.userId, targetUserIds),
+              inArray(saleAssignments.userId, targetUserIds),
+            ),
+            gte(sales.orderDate, twelveMonthsAgo),
           ),
         );
+
+      const forecastSalesMap = new Map<number, (typeof rawForecastSales)[number]>();
+      for (const s of rawForecastSales) {
+        if (!forecastSalesMap.has(s.id)) forecastSalesMap.set(s.id, s);
+      }
+      const salesData = Array.from(forecastSalesMap.values());
 
       // Group sales by month
       const salesByMonth = new Map<string, number>();

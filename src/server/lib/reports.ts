@@ -5,7 +5,7 @@ import { TRPCError } from "@trpc/server";
 export interface ResolveReportScopeInput {
   scope: "individual" | "team" | "management" | "branch";
   targetId?: string;
-  branchId?: number;
+  branchId?: number | null;
 }
 
 /**
@@ -109,7 +109,8 @@ export async function resolveReportTargetUsers(
   }
 
   if (input.scope === "branch") {
-    const targetBranchId = input.branchId ?? dbUser.branchId;
+    const targetBranchId =
+      input.branchId === null ? null : (input.branchId ?? dbUser.branchId);
     if (!targetBranchId) {
       const allUsers = await db.query.users.findMany({
         columns: { id: true },
