@@ -148,12 +148,15 @@ export default function SignupPage() {
         setError("Employee Code must be at least 2 characters long.");
         return;
       }
-      if (isCheckingCode) {
+      if (cleanCode !== debouncedCode || isCheckingCode) {
         setError("Please wait while Employee Code availability is verified.");
         return;
       }
       if (codeCheck && !codeCheck.available) {
-        setError(`E-Code "${cleanCode}" is already in use or pending.`);
+        setError(
+          codeCheck.reason ??
+            `E-Code "${cleanCode}" is already in use or pending.`,
+        );
         return;
       }
     }
@@ -204,19 +207,30 @@ export default function SignupPage() {
       >
         <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xl">
           <div className="border-b border-slate-100 bg-slate-50/70 px-6 py-5 sm:px-8">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
-                <UserPlus className="h-5 w-5" />
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
+                  <UserPlus className="h-5 w-5" />
+                </div>
+                <div>
+                  <h1 className="text-xl font-bold tracking-tight text-slate-900">
+                    Employee Onboarding Registration
+                  </h1>
+                  <p className="text-xs text-slate-500">
+                    Complete all details and documents below. An Admin will review
+                    and approve your account before you can sign in.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h1 className="text-xl font-bold tracking-tight text-slate-900">
-                  Employee Onboarding Registration
-                </h1>
-                <p className="text-xs text-slate-500">
-                  Complete all details and documents below. An Admin will review
-                  and approve your account before you can sign in.
-                </p>
-              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                asChild
+                className="shrink-0 rounded-xl border-slate-200 bg-white font-semibold text-slate-700 hover:bg-slate-50 hover:text-blue-700"
+              >
+                <Link href="/login">Already Registered? Log In</Link>
+              </Button>
             </div>
           </div>
 
@@ -543,7 +557,8 @@ export default function SignupPage() {
                           ) : (
                             <span className="flex items-center gap-1 font-medium text-rose-600">
                               <AlertCircle className="h-3.5 w-3.5" />
-                              Code already in use or pending approval
+                              {codeCheck?.reason ??
+                                "Code already in use or pending approval"}
                             </span>
                           )}
                         </div>
@@ -653,19 +668,23 @@ export default function SignupPage() {
             </div>
 
             <div className="flex flex-col items-center justify-between gap-4 border-t border-slate-100 pt-4 sm:flex-row">
-              <p className="text-xs text-slate-500">
-                Already approved?{" "}
-                <Link
-                  href="/login"
-                  className="font-semibold text-blue-600 hover:underline"
-                >
-                  Sign in here
-                </Link>
-              </p>
+              <Button
+                type="button"
+                variant="outline"
+                asChild
+                className="w-full rounded-xl border-slate-200 sm:w-auto"
+              >
+                <Link href="/login">Back to Log In</Link>
+              </Button>
 
               <Button
                 type="submit"
-                disabled={signup.isPending}
+                disabled={
+                  signup.isPending ||
+                  (isManualCode &&
+                    debouncedCode.length >= 2 &&
+                    Boolean(codeCheck && !codeCheck.available))
+                }
                 className="w-full bg-emerald-600 text-white hover:bg-emerald-700 sm:w-auto"
               >
                 {signup.isPending ? (

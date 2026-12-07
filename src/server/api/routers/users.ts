@@ -83,7 +83,14 @@ export const usersRouter = createTRPCRouter({
         }),
       ]);
 
-      return { available: !existingUser && !existingPending };
+      return {
+        available: !existingUser && !existingPending,
+        reason: existingUser
+          ? "Employee Code is already assigned to an existing user."
+          : existingPending
+            ? "Employee Code is already reserved by a pending signup request."
+            : undefined,
+      };
     }),
 
   signup: publicProcedure
