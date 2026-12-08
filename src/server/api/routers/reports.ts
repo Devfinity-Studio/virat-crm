@@ -98,17 +98,22 @@ export const reportsRouter = createTRPCRouter({
   getReportData: featureProtectedProcedure("reports")
     .input(
       z.object({
-        preset: z.enum(["today", "7d", "30d", "quarter", "year", "all", "month"]),
+        preset: z.enum(["today", "7d", "30d", "quarter", "year", "all", "month", "range"]),
         scope: z.enum(["individual", "team", "management", "branch"]),
         targetId: z.string().uuid().optional(),
         branchId: z.number().nullable().optional(),
         month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+        startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       }),
     )
     .query(async ({ ctx, input }) => {
       let start: Date;
       let end: Date;
-      if (input.preset === "month") {
+      if (input.preset === "range" && input.startDate && input.endDate) {
+        start = new Date(`${input.startDate}T00:00:00.000Z`);
+        end = new Date(`${input.endDate}T23:59:59.999Z`);
+      } else if (input.preset === "month") {
         const now = new Date();
         const mStr =
           input.month ??
@@ -119,7 +124,7 @@ export const reportsRouter = createTRPCRouter({
         start = new Date(Date.UTC(y, m - 1, 1, 0, 0, 0, 0));
         end = new Date(Date.UTC(y, m, 0, 23, 59, 59, 999));
       } else {
-        ({ start, end } = getDateRange(input.preset));
+        ({ start, end } = getDateRange(input.preset === "range" ? "30d" : input.preset));
       }
 
       // 1. Identify Target Users based on Scope (enforcing REP-01, REP-02, REP-03)
@@ -351,9 +356,51 @@ export const reportsRouter = createTRPCRouter({
         pmd: pmdData.length,
       };
 
-      // 6. Individual BPS Breakdown (exact Excel BPS/SRs sheet view when scope === "individual")
+      // 6. Individual Report (Profile + Month-Wise & Averages for Personal PMD, Group PMD, Points, Customer, Products, Per Head)
       let individualBps = null;
       let bpsCatalog = null;
+      let individualReport: {
+        profile: {
+          id: string;
+          name: string;
+          employeeCode: string | null;
+          designation: string;
+          branchName: string;
+          profilePhoto: string | null;
+          joiningDate: Date | null;
+        };
+        dateRange: { start: string; end: string };
+        months: {
+          month: string;
+          personalPmd: number;
+          groupPmd: number;
+          totalPoints: number;
+          totalCustomers: number;
+          totalProducts: number;
+          perHead: number;
+          perHeadRevenue: number;
+        }[];
+        summary: {
+          personalPmd: number;
+          groupPmd: number;
+          totalPoints: number;
+          totalCustomers: number;
+          totalProducts: number;
+          perHead: number;
+          perHeadRevenue: number;
+        };
+        averages: {
+          personalPmd: number;
+          groupPmd: number;
+          totalPoints: number;
+          totalCustomers: number;
+          totalProducts: number;
+          perHead: number;
+          perHeadRevenue: number;
+        };
+        isMultiMonth: boolean;
+      } | null = null;
+
       if (input.scope === "individual" && targetUserIds.length === 1) {
         const indUserId = targetUserIds[0]!;
         const startStr = start.toISOString().slice(0, 10);
@@ -376,7 +423,10 @@ export const reportsRouter = createTRPCRouter({
               firstName: true,
               lastName: true,
               role: true,
+              joiningRole: true,
               employeeCode: true,
+              profilePhoto: true,
+              joiningDate: true,
               isActive: true,
               branchId: true,
             },
@@ -401,7 +451,9 @@ export const reportsRouter = createTRPCRouter({
               customerId: true,
               customerName: true,
               status: true,
+              cmrId: true,
               registerType: true,
+              orderDate: true,
               invoiceAmount: true,
               advancePaymentAmount: true,
               receivedAmount: true,
@@ -422,7 +474,7 @@ export const reportsRouter = createTRPCRouter({
               gte(customerVisits.date, startStr),
               lte(customerVisits.date, endStr),
             ),
-            columns: { userId: true },
+            columns: { userId: true, date: true },
           }),
           ctx.db.query.replacements.findMany({
             where: and(
@@ -435,11 +487,50 @@ export const reportsRouter = createTRPCRouter({
         ]);
 
         if (indUser) {
-          const mgrIds = indManagerLinks.map((m) => m.managerId);
-          const mgrUsers =
-            mgrIds.length > 0
-              ? await ctx.db.query.users.findMany({
-                  where: inArray(users.id, mgrIds),
+          const glId =
+            indManagerLinks[0]?.managerId ??
+            (indUser.role === "Manager" ? indUser.id : null);
+
+          const [branchRow, glTeamLinks] = await Promise.all([
+            indUser.branchId
+              ? ctx.db.query.branches.findFirst({
+                  where: eq(branches.id, indUser.branchId),
+                  columns: { name: true },
+                })
+              : Promise.resolve(null),
+            glId
+              ? ctx.db.query.userManagers.findMany({
+                  where: eq(userManagers.managerId, glId),
+                  columns: { userId: true },
+                })
+              : Promise.resolve([]),
+          ]);
+
+          const groupMemberIds = Array.from(
+            new Set([
+              indUserId,
+              ...(glId ? [glId] : []),
+              ...glTeamLinks.map((l) => l.userId),
+            ]),
+          );
+
+          const [groupReports, mgrUsers] = await Promise.all([
+            groupMemberIds.length > 0
+              ? ctx.db.query.dailyReports.findMany({
+                  where: and(
+                    inArray(dailyReports.userId, groupMemberIds),
+                    gte(dailyReports.reportDate, start),
+                    lte(dailyReports.reportDate, end),
+                  ),
+                  columns: { userId: true, reportDate: true },
+                })
+              : Promise.resolve([]),
+            indManagerLinks.length > 0
+              ? ctx.db.query.users.findMany({
+                  where: inArray(
+                    users.id,
+                    indManagerLinks.map((m) => m.managerId),
+                  ),
                   columns: {
                     id: true,
                     firstName: true,
@@ -449,7 +540,8 @@ export const reportsRouter = createTRPCRouter({
                     isActive: true,
                   },
                 })
-              : [];
+              : Promise.resolve([]),
+          ]);
 
           const indSaleIds = indSales.map((s) => s.id);
           const indRepIds = indReplacements.map((r) => r.id);
@@ -485,7 +577,7 @@ export const reportsRouter = createTRPCRouter({
           const matrix = computeBpsMatrix({
             month: input.month ?? startStr.slice(0, 7),
             branchId: indUser.branchId,
-            branchName: "Individual",
+            branchName: branchRow?.name ?? "Branch",
             users: [indUser, ...mgrUsers],
             managerLinks: indManagerLinks,
             products: allProducts,
@@ -502,6 +594,146 @@ export const reportsRouter = createTRPCRouter({
           individualBps =
             matrix.srRows.find((r) => r.userId === indUserId) ?? null;
           bpsCatalog = matrix.catalog;
+
+          // Build month-wise breakdown for [start, end]
+          const monthKeysSet = new Set<string>();
+          if (input.preset === "all") {
+            indSales.forEach((s) =>
+              monthKeysSet.add(s.orderDate.toISOString().slice(0, 7)),
+            );
+            indReports.forEach((r) =>
+              monthKeysSet.add(r.reportDate.toISOString().slice(0, 7)),
+            );
+            groupReports.forEach((r) =>
+              monthKeysSet.add(r.reportDate.toISOString().slice(0, 7)),
+            );
+          } else {
+            const cur = new Date(
+              Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1),
+            );
+            const endMon = new Date(
+              Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1),
+            );
+            while (cur <= endMon && monthKeysSet.size < 36) {
+              monthKeysSet.add(cur.toISOString().slice(0, 7));
+              cur.setUTCMonth(cur.getUTCMonth() + 1);
+            }
+          }
+
+          const sortedMonths = Array.from(monthKeysSet).sort();
+          const computeSlice = (
+            mKey: string | null,
+            sliceReports: typeof indReports,
+            sliceGroupReports: typeof groupReports,
+            sliceSales: typeof indSales,
+            sliceVisits: typeof indVisits,
+          ) => {
+            const sliceSaleIds = new Set(sliceSales.map((s) => s.id));
+            const sliceItems = indSaleItems.filter((it) =>
+              sliceSaleIds.has(it.saleId),
+            );
+            const mMatrix = computeBpsMatrix({
+              month: mKey ?? startStr.slice(0, 7),
+              branchId: indUser.branchId,
+              branchName: branchRow?.name ?? "Branch",
+              users: [indUser, ...mgrUsers],
+              managerLinks: indManagerLinks,
+              products: allProducts,
+              componentRows,
+              sales: sliceSales,
+              saleItems: sliceItems,
+              dailyReports: sliceReports,
+              customerVisits: sliceVisits,
+              closingStockByProduct: new Map(),
+            });
+            const sr = mMatrix.srRows.find((r) => r.userId === indUserId);
+
+            const groupPmdSet = new Set<string>();
+            for (const gr of sliceGroupReports) {
+              groupPmdSet.add(
+                `${gr.userId}:${gr.reportDate.toISOString().slice(0, 10)}`,
+              );
+            }
+            const personalPmd = sr?.pmd ?? 0;
+            const groupPmd = groupPmdSet.size;
+            const totalPoints = sr?.totalPoints ?? 0;
+            const totalCustomers = sr?.customersCount ?? 0;
+            const totalProducts = (sr?.totalUnits ?? 0) + (sr?.freeUnits ?? 0);
+            const avgPmd = personalPmd / 30;
+            const perHead = avgPmd > 0 ? totalPoints / avgPmd : 0;
+            const perHeadRevenue =
+              avgPmd > 0 ? (sr?.totalRevenue ?? 0) / avgPmd : 0;
+
+            return {
+              personalPmd,
+              groupPmd,
+              totalPoints,
+              totalCustomers,
+              totalProducts,
+              perHead,
+              perHeadRevenue,
+            };
+          };
+
+          const monthlyRows = sortedMonths.map((mKey) => {
+            const mSales = indSales.filter(
+              (s) => s.orderDate.toISOString().slice(0, 7) === mKey,
+            );
+            const mReps = indReports.filter(
+              (r) => r.reportDate.toISOString().slice(0, 7) === mKey,
+            );
+            const mGrpReps = groupReports.filter(
+              (r) => r.reportDate.toISOString().slice(0, 7) === mKey,
+            );
+            const mVisits = indVisits.filter((v) => v.date.startsWith(mKey));
+            return {
+              month: mKey,
+              ...computeSlice(mKey, mReps, mGrpReps, mSales, mVisits),
+            };
+          });
+
+          const sumSlice = computeSlice(
+            null,
+            indReports,
+            groupReports,
+            indSales,
+            indVisits,
+          );
+          const n = monthlyRows.length || 1;
+          const avgRow = {
+            personalPmd:
+              monthlyRows.reduce((a, r) => a + r.personalPmd, 0) / n,
+            groupPmd: monthlyRows.reduce((a, r) => a + r.groupPmd, 0) / n,
+            totalPoints:
+              monthlyRows.reduce((a, r) => a + r.totalPoints, 0) / n,
+            totalCustomers:
+              monthlyRows.reduce((a, r) => a + r.totalCustomers, 0) / n,
+            totalProducts:
+              monthlyRows.reduce((a, r) => a + r.totalProducts, 0) / n,
+            perHead: monthlyRows.reduce((a, r) => a + r.perHead, 0) / n,
+            perHeadRevenue:
+              monthlyRows.reduce((a, r) => a + r.perHeadRevenue, 0) / n,
+          };
+
+          individualReport = {
+            profile: {
+              id: indUser.id,
+              name: `${indUser.firstName} ${indUser.lastName}`.trim(),
+              employeeCode: indUser.employeeCode,
+              designation: indUser.joiningRole ?? indUser.role,
+              branchName: branchRow?.name ?? "All Branches",
+              profilePhoto: indUser.profilePhoto,
+              joiningDate: indUser.joiningDate,
+            },
+            dateRange: {
+              start: input.startDate ?? startStr,
+              end: input.endDate ?? endStr,
+            },
+            months: monthlyRows,
+            summary: sumSlice,
+            averages: avgRow,
+            isMultiMonth: monthlyRows.length > 1,
+          };
         }
       }
 
@@ -512,6 +744,7 @@ export const reportsRouter = createTRPCRouter({
         summary,
         individualBps,
         bpsCatalog,
+        individualReport,
       };
     }),
 
@@ -980,6 +1213,7 @@ export const reportsRouter = createTRPCRouter({
             customerId: true,
             customerName: true,
             status: true,
+            cmrId: true,
             registerType: true,
             invoiceAmount: true,
             advancePaymentAmount: true,
@@ -1117,19 +1351,56 @@ export const reportsRouter = createTRPCRouter({
       return Array.from(set).sort((a, b) => b.localeCompare(a));
     }),
 
+  getBpsGlUsers: featureProtectedProcedure("reports")
+    .input(z.object({ branchId: z.number().optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      const targetBranchId = input?.branchId ?? ctx.dbUser.branchId ?? null;
+      const [branchUsers, links] = await Promise.all([
+        ctx.db.query.users.findMany({
+          where: targetBranchId ? eq(users.branchId, targetBranchId) : undefined,
+          columns: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            role: true,
+            employeeCode: true,
+            branchId: true,
+          },
+          orderBy: (u, { asc }) => [asc(u.firstName), asc(u.lastName)],
+        }),
+        ctx.db.query.userManagers.findMany({
+          columns: { userId: true, managerId: true },
+        }),
+      ]);
+
+      const managerIdsWithTeam = new Set(links.map((l) => l.managerId));
+      const gls = branchUsers.filter(
+        (u) =>
+          u.role === "Manager" ||
+          u.role === "Admin" ||
+          managerIdsWithTeam.has(u.id),
+      );
+
+      return {
+        gls,
+        employees: branchUsers,
+        managerLinks: links,
+      };
+    }),
+
   createBpsEntry: featureProtectedProcedure("reports")
     .input(
       z.object({
         branchId: z.number(),
+        glId: z.string().uuid().optional(),
         userId: z.string().uuid(),
-        entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-        customerName: z.string().optional(),
-        customerMobile: z.string().optional(),
-        registerType: z.enum(["Sale", "Advance"]).default("Sale"),
+        docMonth: z.string().regex(/^\d{4}-\d{2}$/),
         pmdDays: z.number().int().min(0).max(31).default(0),
         demosCount: z.number().int().min(0).max(500).default(0),
-        advancePaymentAmount: z.number().min(0).default(0),
-        receivedAmount: z.number().min(0).default(0),
+        customersCount: z.number().int().min(0).max(500).default(0),
+        revenueAmount: z.number().min(0).default(0),
+        freshAdvanceAmount: z.number().min(0).default(0),
+        oldAdvanceAmount: z.number().min(0).default(0),
         items: z
           .array(
             z.object({
@@ -1152,11 +1423,11 @@ export const reportsRouter = createTRPCRouter({
         });
       }
 
-      const [yearStr, monStr, dayStr] = input.entryDate.split("-");
+      const [yearStr, monStr] = input.docMonth.split("-");
       const entryDateObj = new Date(
-        Date.UTC(Number(yearStr), Number(monStr) - 1, Number(dayStr), 12, 0, 0),
+        Date.UTC(Number(yearStr), Number(monStr) - 1, 1, 12, 0, 0),
       );
-      const monthStr = `${yearStr}-${monStr}`;
+      const monthStr = input.docMonth;
       const monthStart = new Date(
         Date.UTC(Number(yearStr), Number(monStr) - 1, 1, 0, 0, 0),
       );
@@ -1228,15 +1499,25 @@ export const reportsRouter = createTRPCRouter({
           };
         });
 
+        const finalRevenue =
+          computedItems.length > 0 && input.revenueAmount <= 0
+            ? invoiceTotal
+            : input.revenueAmount > 0
+              ? input.revenueAmount
+              : invoiceTotal;
+
         const totalQty = mainQty + freeQty;
-        const collected = input.advancePaymentAmount + input.receivedAmount;
-        const balanceAmount = Math.max(0, invoiceTotal - collected);
+        const collected = input.freshAdvanceAmount + input.oldAdvanceAmount;
+        const balanceAmount = Math.max(0, finalRevenue - collected);
 
         let createdSaleId: number | null = null;
         if (
           computedItems.length > 0 ||
-          input.advancePaymentAmount > 0 ||
-          input.receivedAmount > 0
+          finalRevenue > 0 ||
+          input.freshAdvanceAmount > 0 ||
+          input.oldAdvanceAmount > 0 ||
+          input.demosCount > 0 ||
+          input.customersCount > 0
         ) {
           const orderNum = `BPS-${monthStr.replace("-", "")}-${Date.now().toString().slice(-6)}`;
           const [insertedSale] = await tx
@@ -1246,18 +1527,21 @@ export const reportsRouter = createTRPCRouter({
               orderDate: entryDateObj,
               invoiceDate: entryDateObj,
               orderNumber: orderNum,
-              registerType: input.registerType,
+              cmrId: `BPS:D${input.demosCount}:C${input.customersCount}`,
+              registerType:
+                input.freshAdvanceAmount > 0 && finalRevenue === 0
+                  ? "Advance"
+                  : "Sale",
               status: "Approved",
               userId: input.userId,
-              managerId: mgrLink?.managerId ?? null,
-              customerName: input.customerName?.trim() || null,
+              managerId: input.glId ?? mgrLink?.managerId ?? null,
               mainQty,
               freeQty,
               totalQty,
-              basicInvoiceValue: invoiceTotal.toFixed(2),
-              invoiceAmount: invoiceTotal.toFixed(2),
-              advancePaymentAmount: input.advancePaymentAmount.toFixed(2),
-              receivedAmount: input.receivedAmount.toFixed(2),
+              basicInvoiceValue: finalRevenue.toFixed(2),
+              invoiceAmount: finalRevenue.toFixed(2),
+              advancePaymentAmount: input.freshAdvanceAmount.toFixed(2),
+              receivedAmount: input.oldAdvanceAmount.toFixed(2),
               balanceAmount: balanceAmount.toFixed(2),
             })
             .returning({ id: sales.id });
@@ -1333,7 +1617,7 @@ export const reportsRouter = createTRPCRouter({
             offset < daysInMonth && toInsert.length < input.pmdDays;
             offset++
           ) {
-            const dNum = ((Number(dayStr) - 1 + offset) % daysInMonth) + 1;
+            const dNum = offset + 1;
             const dStr = `${monthStr}-${String(dNum).padStart(2, "0")}`;
             if (existingDays.has(dStr)) continue;
             existingDays.add(dStr);
@@ -1349,58 +1633,9 @@ export const reportsRouter = createTRPCRouter({
           }
         }
 
-        // Insert Demos (customerVisits) if demosCount > 0 and customer info provided/found
-        if (input.demosCount > 0) {
-          let targetCustomerId: string | null = null;
-          if (input.customerMobile?.trim()) {
-            const byMob = await tx.query.customers.findFirst({
-              where: eq(customers.mobile, input.customerMobile.trim()),
-              columns: { id: true },
-            });
-            targetCustomerId = byMob?.id ?? null;
-          }
-          if (!targetCustomerId && input.customerName?.trim()) {
-            const byName = await tx.query.customers.findFirst({
-              where: and(
-                eq(customers.branchId, input.branchId),
-                eq(customers.name, input.customerName.trim()),
-              ),
-              columns: { id: true },
-            });
-            targetCustomerId = byName?.id ?? null;
-          }
-          if (!targetCustomerId && input.customerName?.trim() && input.customerMobile?.trim()) {
-            const [newCust] = await tx
-              .insert(customers)
-              .values({
-                name: input.customerName.trim(),
-                mobile: input.customerMobile.trim(),
-                pincode: "380001",
-                village: "Branch HQ",
-                district: "Ahmedabad",
-                state: "Gujarat",
-                address: "BPS Entry",
-                branchId: input.branchId,
-                createdBy: input.userId,
-                status: "Approved",
-              })
-              .returning({ id: customers.id });
-            targetCustomerId = newCust?.id ?? null;
-          }
-          if (targetCustomerId) {
-            await tx.insert(customerVisits).values(
-              Array.from({ length: input.demosCount }, () => ({
-                userId: input.userId,
-                customerId: targetCustomerId!,
-                date: input.entryDate,
-              })),
-            );
-          }
-        }
-
         return {
           saleId: createdSaleId,
-          invoiceAmount: invoiceTotal,
+          invoiceAmount: finalRevenue,
           balanceAmount,
           month: monthStr,
         };
