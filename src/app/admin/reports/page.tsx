@@ -48,6 +48,7 @@ const PRESETS = [
   { value: "today", label: "Daily" },
   { value: "30d", label: "30 Days" },
   { value: "month", label: "By Month" },
+  { value: "range", label: "Date Range" },
   { value: "quarter", label: "Quarterly" },
   { value: "year", label: "Yearly" },
   { value: "all", label: "Lifetime" },
@@ -89,9 +90,11 @@ function ReportsPageContent() {
     initialUserId ? "overview" : "bps",
   );
   const [preset, setPreset] = useState<
-    "today" | "7d" | "30d" | "quarter" | "year" | "all" | "month"
+    "today" | "7d" | "30d" | "quarter" | "year" | "all" | "month" | "range"
   >(initialUserId ? "30d" : "all");
   const [selectedMonth, setSelectedMonth] = useState<string>("2026-09");
+  const [startDate, setStartDate] = useState<string>("2026-09-01");
+  const [endDate, setEndDate] = useState<string>("2026-09-30");
   const [scope, setScope] = useState<
     "individual" | "team" | "management" | "branch"
   >(initialUserId ? "individual" : "branch");
@@ -111,6 +114,8 @@ function ReportsPageContent() {
       scope,
       branchId: scope === "branch" ? branchId : undefined,
       month: preset === "month" ? selectedMonth : undefined,
+      startDate: preset === "range" ? startDate : undefined,
+      endDate: preset === "range" ? endDate : undefined,
       targetId: scope !== "branch" ? (targetId ?? undefined) : undefined,
     },
     { enabled: !!scope },
@@ -580,6 +585,32 @@ function ReportsPageContent() {
                       ))}
                     </div>
                   )}
+                  {preset === "range" && (
+                    <div className="grid grid-cols-2 gap-2 pt-2">
+                      <div>
+                        <label className="mb-1 block text-[10px] font-bold text-gray-400 uppercase">
+                          From Date
+                        </label>
+                        <input
+                          type="date"
+                          value={startDate}
+                          onChange={(e) => setStartDate(e.target.value)}
+                          className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-semibold text-gray-800"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[10px] font-bold text-gray-400 uppercase">
+                          To Date
+                        </label>
+                        <input
+                          type="date"
+                          value={endDate}
+                          onChange={(e) => setEndDate(e.target.value)}
+                          className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-semibold text-gray-800"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Scope Selection */}
@@ -643,7 +674,8 @@ function ReportsPageContent() {
                 </div>
               </div>
 
-              {/* Summary Stats */}
+              {/* Summary Stats (non-individual scopes) */}
+              {scope !== "individual" && (
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
                 <StatCard
                   title="Total Revenue"
@@ -682,219 +714,244 @@ function ReportsPageContent() {
                   color="blue"
                 />
               </div>
+              )}
 
-              {/* Individual BPS Performance Sheet (Excel BPS/SRs format) */}
-              {scope === "individual" &&
-                reportData?.individualBps &&
-                reportData?.bpsCatalog && (
-                  <div className="space-y-6 rounded-3xl border border-emerald-200 bg-white p-6 shadow-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-emerald-100 pb-4">
+              {/* Individual Report (Profile + Personal/Group PMD, Points, Customer, Products, Per Head + Multi-Month Avg) */}
+              {scope === "individual" && reportData?.individualReport && (
+                <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+                  {/* Profile Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
+                    <div className="flex items-center gap-4">
+                      {reportData.individualReport.profile.profilePhoto ? (
+                        <img
+                          src={reportData.individualReport.profile.profilePhoto}
+                          alt={reportData.individualReport.profile.name}
+                          className="h-16 w-16 rounded-2xl border border-slate-200 object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-100 text-xl font-bold text-blue-700">
+                          {reportData.individualReport.profile.name
+                            .split(" ")
+                            .map((n) => n[0])
+                            .slice(0, 2)
+                            .join("")}
+                        </div>
+                      )}
                       <div>
-                        <h3 className="flex items-center space-x-2 text-lg font-bold text-slate-900">
-                          <BarChart3 className="h-5 w-5 text-emerald-600" />
-                          <span>
-                            Individual BPS Sheet —{" "}
-                            {reportData.individualBps.srName}
-                          </span>
-                          {reportData.individualBps.employeeCode && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-xl font-bold text-slate-900">
+                            {reportData.individualReport.profile.name}
+                          </h3>
+                          {reportData.individualReport.profile.employeeCode && (
                             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-700">
-                              {reportData.individualBps.employeeCode}
+                              {reportData.individualReport.profile.employeeCode}
                             </span>
                           )}
-                        </h3>
-                        <p className="mt-1 text-xs text-slate-500">
-                          Manager: {reportData.individualBps.managerName} •
-                          Role: {reportData.individualBps.role}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-3 text-xs">
-                        <div className="rounded-xl bg-blue-50 px-3 py-2">
-                          <span className="text-slate-500">PMD:</span>{" "}
-                          <span className="font-bold text-blue-700">
-                            {reportData.individualBps.pmd}
-                          </span>{" "}
-                          <span className="text-slate-400">
-                            (Avg{" "}
-                            {reportData.individualBps.avgPmdPerGroup.toFixed(2)}
-                            )
-                          </span>
                         </div>
-                        <div className="rounded-xl bg-purple-50 px-3 py-2">
-                          <span className="text-slate-500">Demos:</span>{" "}
-                          <span className="font-bold text-purple-700">
-                            {reportData.individualBps.demos}
+                        <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                          <span>
+                            <strong className="text-slate-700">
+                              Designation:
+                            </strong>{" "}
+                            {reportData.individualReport.profile.designation}
                           </span>
-                        </div>
-                        <div className="rounded-xl bg-emerald-50 px-3 py-2">
-                          <span className="text-slate-500">Customers:</span>{" "}
-                          <span className="font-bold text-emerald-700">
-                            {reportData.individualBps.customersCount}
+                          <span>
+                            <strong className="text-slate-700">Branch:</strong>{" "}
+                            {reportData.individualReport.profile.branchName}
                           </span>
-                        </div>
-                        <div className="rounded-xl bg-amber-50 px-3 py-2">
-                          <span className="text-slate-500">Points:</span>{" "}
-                          <span className="font-bold text-amber-700">
-                            {reportData.individualBps.totalPoints.toFixed(1)}
+                          <span>
+                            <strong className="text-slate-700">Joining:</strong>{" "}
+                            {reportData.individualReport.profile.joiningDate
+                              ? new Date(
+                                  reportData.individualReport.profile
+                                    .joiningDate,
+                                ).toLocaleDateString("en-IN")
+                              : "—"}
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    {/* BPS Ratios & Productivity Strip */}
-                    <div className="grid grid-cols-2 gap-3 text-xs md:grid-cols-6">
-                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                        <p className="text-slate-400">D/C Ratio</p>
-                        <p className="mt-1 text-sm font-bold text-slate-900">
-                          {reportData.individualBps.ratios.dToC.toFixed(2)}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                        <p className="text-slate-400">D/S Ratio</p>
-                        <p className="mt-1 text-sm font-bold text-slate-900">
-                          {reportData.individualBps.ratios.dToS.toFixed(2)}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                        <p className="text-slate-400">P/C Ratio</p>
-                        <p className="mt-1 text-sm font-bold text-slate-900">
-                          {reportData.individualBps.ratios.pToC.toFixed(2)}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                        <p className="text-slate-400">Plants Rev</p>
-                        <p className="mt-1 text-sm font-bold text-emerald-700">
-                          ₹
-                          {reportData.individualBps.plantsRevenue.toLocaleString(
-                            "en-IN",
-                          )}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                        <p className="text-slate-400">Others Rev</p>
-                        <p className="mt-1 text-sm font-bold text-blue-700">
-                          ₹
-                          {reportData.individualBps.othersRevenue.toLocaleString(
-                            "en-IN",
-                          )}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                        <p className="text-slate-400">Prod / Head (Rev)</p>
-                        <p className="mt-1 text-sm font-bold text-indigo-700">
-                          ₹
-                          {Math.round(
-                            reportData.individualBps.productivityPerHead
-                              .revenue,
-                          ).toLocaleString("en-IN")}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Plants by Tier Table */}
-                    <div className="overflow-x-auto rounded-2xl border border-slate-200">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-emerald-50 font-bold text-slate-700">
-                          <tr>
-                            <th className="px-4 py-2.5">Plant SKU</th>
-                            <th className="px-3 py-2.5 text-right">Single</th>
-                            <th className="px-3 py-2.5 text-right">Disc</th>
-                            <th className="px-3 py-2.5 text-right">Bulk</th>
-                            <th className="px-3 py-2.5 text-right">Free</th>
-                            <th className="px-4 py-2.5 text-right">
-                              Paid Total
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {reportData.bpsCatalog.plants.map((p) => {
-                            const t = reportData.individualBps!
-                              .plantsByProduct[p.id] ?? {
-                              single: 0,
-                              disc: 0,
-                              bulk: 0,
-                              free: 0,
-                              total: 0,
-                            };
-                            return (
-                              <tr key={p.id} className="hover:bg-slate-50">
-                                <td className="px-4 py-2 font-medium text-slate-900">
-                                  {p.name}
-                                </td>
-                                <td className="px-3 py-2 text-right">
-                                  {t.single}
-                                </td>
-                                <td className="px-3 py-2 text-right">
-                                  {t.disc}
-                                </td>
-                                <td className="px-3 py-2 text-right">
-                                  {t.bulk}
-                                </td>
-                                <td className="px-3 py-2 text-right text-amber-700">
-                                  {t.free}
-                                </td>
-                                <td className="px-4 py-2 text-right font-bold text-emerald-700">
-                                  {t.total}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* Single & Combi Products */}
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <div className="overflow-x-auto rounded-2xl border border-slate-200">
-                        <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-50 font-bold text-slate-700">
-                            <tr>
-                              <th className="px-4 py-2.5">Single Product</th>
-                              <th className="px-4 py-2.5 text-right">Qty</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {reportData.bpsCatalog.singles.map((s) => (
-                              <tr key={s.id}>
-                                <td className="px-4 py-1.5 text-slate-700">
-                                  {s.name}
-                                </td>
-                                <td className="px-4 py-1.5 text-right font-semibold">
-                                  {reportData.individualBps!.singlesByProduct[
-                                    s.id
-                                  ] ?? 0}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                      <div className="overflow-x-auto rounded-2xl border border-slate-200">
-                        <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-50 font-bold text-slate-700">
-                            <tr>
-                              <th className="px-4 py-2.5">Combi Pack</th>
-                              <th className="px-4 py-2.5 text-right">Qty</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {reportData.bpsCatalog.combos.map((c) => (
-                              <tr key={c.id}>
-                                <td className="px-4 py-1.5 text-slate-700">
-                                  {c.name}
-                                </td>
-                                <td className="px-4 py-1.5 text-right font-semibold">
-                                  {reportData.individualBps!.combosByProduct[
-                                    c.id
-                                  ] ?? 0}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                    <div className="rounded-2xl border border-blue-100 bg-blue-50 px-4 py-2.5 text-right text-xs">
+                      <p className="font-semibold text-blue-700">
+                        Date of Report Range
+                      </p>
+                      <p className="mt-0.5 font-mono font-bold text-slate-900">
+                        {reportData.individualReport.dateRange.start} to{" "}
+                        {reportData.individualReport.dateRange.end}
+                      </p>
                     </div>
                   </div>
-                )}
+
+                  {/* Core 6 Metrics */}
+                  <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+                    <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+                      <p className="text-xs font-semibold text-slate-500">
+                        Personal PMD
+                      </p>
+                      <p className="mt-1.5 text-2xl font-bold text-blue-700">
+                        {reportData.individualReport.summary.personalPmd}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+                      <p className="text-xs font-semibold text-slate-500">
+                        Group PMD
+                      </p>
+                      <p className="mt-1.5 text-2xl font-bold text-indigo-700">
+                        {reportData.individualReport.summary.groupPmd}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+                      <p className="text-xs font-semibold text-slate-500">
+                        Total Points
+                      </p>
+                      <p className="mt-1.5 text-2xl font-bold text-amber-700">
+                        {reportData.individualReport.summary.totalPoints.toFixed(
+                          1,
+                        )}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+                      <p className="text-xs font-semibold text-slate-500">
+                        Total Customer
+                      </p>
+                      <p className="mt-1.5 text-2xl font-bold text-emerald-700">
+                        {reportData.individualReport.summary.totalCustomers}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+                      <p className="text-xs font-semibold text-slate-500">
+                        Total Products
+                      </p>
+                      <p className="mt-1.5 text-2xl font-bold text-slate-900">
+                        {reportData.individualReport.summary.totalProducts}
+                      </p>
+                    </div>
+                    <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+                      <p className="text-xs font-semibold text-slate-500">
+                        Per Head (Pts / Rev)
+                      </p>
+                      <p className="mt-1.5 text-lg font-bold text-purple-700">
+                        {reportData.individualReport.summary.perHead.toFixed(1)}{" "}
+                        pts
+                      </p>
+                      <p className="text-[11px] font-medium text-slate-500">
+                        ₹
+                        {Math.round(
+                          reportData.individualReport.summary.perHeadRevenue,
+                        ).toLocaleString("en-IN")}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Month-Wise Breakdown + Average when multiple months selected */}
+                  {reportData.individualReport.isMultiMonth && (
+                    <div className="overflow-hidden rounded-2xl border border-slate-200">
+                      <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 text-xs font-bold text-slate-700 uppercase">
+                        Month-Wise Breakdown & Multi-Month Average
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-50 font-bold text-slate-600">
+                            <tr>
+                              <th className="px-4 py-2.5">Month</th>
+                              <th className="px-4 py-2.5 text-right">
+                                Personal PMD
+                              </th>
+                              <th className="px-4 py-2.5 text-right">
+                                Group PMD
+                              </th>
+                              <th className="px-4 py-2.5 text-right">
+                                Total Points
+                              </th>
+                              <th className="px-4 py-2.5 text-right">
+                                Total Customer
+                              </th>
+                              <th className="px-4 py-2.5 text-right">
+                                Total Products
+                              </th>
+                              <th className="px-4 py-2.5 text-right">
+                                Per Head (Pts / Rev)
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {reportData.individualReport.months.map((m) => (
+                              <tr key={m.month} className="hover:bg-slate-50">
+                                <td className="px-4 py-2.5 font-mono font-semibold text-slate-900">
+                                  {m.month}
+                                </td>
+                                <td className="px-4 py-2.5 text-right">
+                                  {m.personalPmd}
+                                </td>
+                                <td className="px-4 py-2.5 text-right">
+                                  {m.groupPmd}
+                                </td>
+                                <td className="px-4 py-2.5 text-right font-semibold text-amber-700">
+                                  {m.totalPoints.toFixed(1)}
+                                </td>
+                                <td className="px-4 py-2.5 text-right">
+                                  {m.totalCustomers}
+                                </td>
+                                <td className="px-4 py-2.5 text-right">
+                                  {m.totalProducts}
+                                </td>
+                                <td className="px-4 py-2.5 text-right font-medium text-purple-700">
+                                  {m.perHead.toFixed(1)} pts / ₹
+                                  {Math.round(m.perHeadRevenue).toLocaleString(
+                                    "en-IN",
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                            <tr className="border-t-2 border-blue-200 bg-blue-50/70 font-bold text-slate-900">
+                              <td className="px-4 py-3">
+                                Average ({reportData.individualReport.months.length}{" "}
+                                Months)
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                {reportData.individualReport.averages.personalPmd.toFixed(
+                                  1,
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                {reportData.individualReport.averages.groupPmd.toFixed(
+                                  1,
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right text-amber-700">
+                                {reportData.individualReport.averages.totalPoints.toFixed(
+                                  1,
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                {reportData.individualReport.averages.totalCustomers.toFixed(
+                                  1,
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right">
+                                {reportData.individualReport.averages.totalProducts.toFixed(
+                                  1,
+                                )}
+                              </td>
+                              <td className="px-4 py-3 text-right text-purple-700">
+                                {reportData.individualReport.averages.perHead.toFixed(
+                                  1,
+                                )}{" "}
+                                pts / ₹
+                                {Math.round(
+                                  reportData.individualReport.averages
+                                    .perHeadRevenue,
+                                ).toLocaleString("en-IN")}
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Yearly Summary (for Lifetime) */}
               {preset === "all" &&

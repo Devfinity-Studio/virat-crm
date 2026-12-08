@@ -168,6 +168,7 @@ export interface ComputeBpsInput {
     customerId: string | null;
     customerName: string | null;
     status: string;
+    cmrId?: string | null;
     registerType?: string;
     invoiceAmount?: string | number;
     advancePaymentAmount?: string | number;
@@ -452,12 +453,32 @@ export function computeBpsMatrix(input: ComputeBpsInput): BpsStatementData {
     sr.receivedAmount += recAmt;
     sr.pendingBalance += balAmt;
 
-    const custKey =
-      sale.customerId ?? sale.customerName?.trim() ?? `sale-${sale.id}`;
-    groupCustomers.get(groupKey)!.add(custKey);
-    srCustomers.get(sale.userId)!.add(custKey);
+    const bpsMeta = sale.cmrId
+      ? /^BPS:D(\d+):C(\d+)$/.exec(sale.cmrId)
+      : null;
+    if (bpsMeta) {
+      const metaDemos = Number(bpsMeta[1]) || 0;
+      const metaCusts = Number(bpsMeta[2]) || 0;
+      row.demos += metaDemos;
+      sr.demos += metaDemos;
+      for (let ci = 0; ci < metaCusts; ci++) {
+        const k = `bps-cust-${sale.id}-${ci}`;
+        groupCustomers.get(groupKey)!.add(k);
+        srCustomers.get(sale.userId)!.add(k);
+      }
+    } else {
+      const custKey =
+        sale.customerId ?? sale.customerName?.trim() ?? `sale-${sale.id}`;
+      groupCustomers.get(groupKey)!.add(custKey);
+      srCustomers.get(sale.userId)!.add(custKey);
+    }
 
     const items = itemsBySaleId.get(sale.id) ?? [];
+    if (items.length === 0 && Number(sale.invoiceAmount ?? 0) > 0) {
+      const directRev = Number(sale.invoiceAmount);
+      row.othersRevenue += directRev;
+      sr.othersRevenue += directRev;
+    }
     for (const item of items) {
       const prod = productById.get(item.productId);
       if (!prod) continue;
