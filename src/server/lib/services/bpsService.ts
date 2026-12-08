@@ -94,6 +94,18 @@ export interface BpsSrRow {
   pendingBalance: number;
   replacementsCount: number;
   replacedUnits: number;
+  avgPmdPerGroup: number;
+  ratios: {
+    dToC: number;
+    dToS: number;
+    pToC: number;
+  };
+  productivityPerHead: {
+    demos: number;
+    points: number;
+    revenue: number;
+    cust: number;
+  };
 }
 
 export interface BpsStatementData {
@@ -414,6 +426,9 @@ export function computeBpsMatrix(input: ComputeBpsInput): BpsStatementData {
         pendingBalance: 0,
         replacementsCount: 0,
         replacedUnits: 0,
+        avgPmdPerGroup: 0,
+        ratios: { dToC: 0, dToS: 0, pToC: 0 },
+        productivityPerHead: { demos: 0, points: 0, revenue: 0, cust: 0 },
       };
       srRowsMap.set(userId, sr);
       srCustomers.set(userId, new Set<string>());
@@ -647,12 +662,29 @@ export function computeBpsMatrix(input: ComputeBpsInput): BpsStatementData {
 
   // Finalize SR rows
   const srRows: BpsSrRow[] = Array.from(srRowsMap.entries()).map(
-    ([uid, sr], idx) => ({
-      ...sr,
-      sl: idx + 1,
-      customersCount: srCustomers.get(uid)?.size ?? 0,
-      totalRevenue: sr.plantsRevenue + sr.othersRevenue,
-    }),
+    ([uid, sr], idx) => {
+      const customersCount = srCustomers.get(uid)?.size ?? 0;
+      const totalRevenue = sr.plantsRevenue + sr.othersRevenue;
+      const avgPmdPerGroup = sr.pmd / 30;
+      return {
+        ...sr,
+        sl: idx + 1,
+        customersCount,
+        totalRevenue,
+        avgPmdPerGroup,
+        ratios: {
+          dToC: customersCount > 0 ? sr.demos / customersCount : 0,
+          dToS: sr.totalUnits > 0 ? sr.demos / sr.totalUnits : 0,
+          pToC: customersCount > 0 ? sr.totalUnits / customersCount : 0,
+        },
+        productivityPerHead: {
+          demos: avgPmdPerGroup > 0 ? sr.demos / avgPmdPerGroup : 0,
+          points: avgPmdPerGroup > 0 ? sr.totalPoints / avgPmdPerGroup : 0,
+          revenue: avgPmdPerGroup > 0 ? totalRevenue / avgPmdPerGroup : 0,
+          cust: avgPmdPerGroup > 0 ? customersCount / avgPmdPerGroup : 0,
+        },
+      };
+    },
   );
 
   // Compute Total Branch row
