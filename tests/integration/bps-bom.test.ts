@@ -225,5 +225,8 @@ describe("Phase 63: Combi-Pack BOM Explosion & BPS Matrix Engine", () => {
     expect(row.replacedUnits).toBe(1);
     expect(bps.totals.replacementsCount).toBe(1);
     expect(bps.totals.advanceAmount).toBe(5000);
+    expect(bps.srRows[0]?.ratios.dToC).toBe(3);
+    expect(bps.srRows[0]?.ratios.pToC).toBe(14);
+    expect(bps.srRows[0]?.productivityPerHead.revenue).toBeCloseTo(49372, 2);
   });
 });

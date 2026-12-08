@@ -131,3 +131,15 @@ Plans:
 
 - [x] 65-01-PLAN.md — Backend Live Intelligence Reports, BPS Matrix & Replacements/Advances Calculations
 - [x] 65-02-PLAN.md — Intelligence Reports Tab Ordering, Live KPI Cards & Dynamic Cache Invalidation
+
+### Phase 66: Individual BPS Reporting Format & Admin Add BPS Entry Form
+
+**Goal:** Correct the Individual reporting view in Performance Overview so it displays entries in the exact BPS/SRs Excel format (PMD, Demos, product-wise plant tiers Single/Disc/Bulk/Free, single & combi quantities, revenue, points, customers, ratios D/C, D/S, P/C, and per-head productivity), and add an interactive "Add BPS Entry" form on the BPS page with live auto-calculated preview fields that persists new entries for the chosen month/date and updates all branch and individual totals dynamically.
+**Requirements**: IND-BPS-01, IND-BPS-02, BPS-ENTRY-01
+**Depends on:** Phase 65
+**Plans:** 2 plans
+
+Plans:
+
+- [x] 66-01-PLAN.md — Individual BPS Breakdown Query & Admin `createBpsEntry` Backend Mutation
+- [x] 66-02-PLAN.md — Individual BPS Overview Panel & Admin Auto-Calculating Add BPS Entry Form

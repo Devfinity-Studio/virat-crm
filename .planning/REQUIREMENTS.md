@@ -119,4 +119,7 @@
 | INT-REP-01  | 65  | [x]    |
 | INT-REP-02  | 65  | [x]    |
 | INT-REP-03  | 65  | [x]    |
+| IND-BPS-01  | 66  | [x]    |
+| IND-BPS-02  | 66  | [x]    |
+| BPS-ENTRY-01| 66  | [x]    |
 

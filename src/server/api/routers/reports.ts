@@ -17,12 +17,14 @@ import {
   productComponents,
   dailyReports,
   customerVisits,
+  customers,
   inventory,
 } from "@/server/db/schema";
 import { and, gte, lte, eq, sql, inArray, gt, desc, or } from "drizzle-orm";
 import { getDateRange } from "@/server/lib/date";
 import { resolveReportTargetUsers } from "@/server/lib/reports";
 import { computeBpsMatrix } from "@/server/lib/services/bpsService";
+import { explodeSaleItemsToPhysicalSkus } from "@/server/lib/services/bomService";
 
 export const reportsRouter = createTRPCRouter({
   // Fetch users for selection (Admins & Devs see everyone, Managers see their team subtree, Employees see none)
@@ -38,6 +40,7 @@ export const reportsRouter = createTRPCRouter({
             lastName: true,
             role: true,
             employeeCode: true,
+            branchId: true,
           },
         });
       }
@@ -71,6 +74,7 @@ export const reportsRouter = createTRPCRouter({
               lastName: true,
               role: true,
               employeeCode: true,
+              branchId: true,
             },
           });
         }
@@ -85,6 +89,7 @@ export const reportsRouter = createTRPCRouter({
           lastName: true,
           role: true,
           employeeCode: true,
+          branchId: true,
         },
       });
     },
@@ -346,11 +351,167 @@ export const reportsRouter = createTRPCRouter({
         pmd: pmdData.length,
       };
 
+      // 6. Individual BPS Breakdown (exact Excel BPS/SRs sheet view when scope === "individual")
+      let individualBps = null;
+      let bpsCatalog = null;
+      if (input.scope === "individual" && targetUserIds.length === 1) {
+        const indUserId = targetUserIds[0]!;
+        const startStr = start.toISOString().slice(0, 10);
+        const endStr = end.toISOString().slice(0, 10);
+
+        const [
+          indUser,
+          indManagerLinks,
+          allProducts,
+          componentRows,
+          indSales,
+          indReports,
+          indVisits,
+          indReplacements,
+        ] = await Promise.all([
+          ctx.db.query.users.findFirst({
+            where: eq(users.id, indUserId),
+            columns: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              role: true,
+              employeeCode: true,
+              isActive: true,
+              branchId: true,
+            },
+          }),
+          ctx.db.query.userManagers.findMany({
+            where: eq(userManagers.userId, indUserId),
+          }),
+          ctx.db.query.products.findMany({
+            orderBy: (p, { asc }) => [asc(p.id)],
+          }),
+          ctx.db.query.productComponents.findMany(),
+          ctx.db.query.sales.findMany({
+            where: and(
+              eq(sales.userId, indUserId),
+              gte(sales.orderDate, start),
+              lte(sales.orderDate, end),
+            ),
+            columns: {
+              id: true,
+              userId: true,
+              managerId: true,
+              customerId: true,
+              customerName: true,
+              status: true,
+              registerType: true,
+              invoiceAmount: true,
+              advancePaymentAmount: true,
+              receivedAmount: true,
+              balanceAmount: true,
+            },
+          }),
+          ctx.db.query.dailyReports.findMany({
+            where: and(
+              eq(dailyReports.userId, indUserId),
+              gte(dailyReports.reportDate, start),
+              lte(dailyReports.reportDate, end),
+            ),
+            columns: { userId: true, reportDate: true },
+          }),
+          ctx.db.query.customerVisits.findMany({
+            where: and(
+              eq(customerVisits.userId, indUserId),
+              gte(customerVisits.date, startStr),
+              lte(customerVisits.date, endStr),
+            ),
+            columns: { userId: true },
+          }),
+          ctx.db.query.replacements.findMany({
+            where: and(
+              eq(replacements.userId, indUserId),
+              gte(replacements.createdAt, start),
+              lte(replacements.createdAt, end),
+            ),
+            columns: { id: true, userId: true, status: true },
+          }),
+        ]);
+
+        if (indUser) {
+          const mgrIds = indManagerLinks.map((m) => m.managerId);
+          const mgrUsers =
+            mgrIds.length > 0
+              ? await ctx.db.query.users.findMany({
+                  where: inArray(users.id, mgrIds),
+                  columns: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    role: true,
+                    employeeCode: true,
+                    isActive: true,
+                  },
+                })
+              : [];
+
+          const indSaleIds = indSales.map((s) => s.id);
+          const indRepIds = indReplacements.map((r) => r.id);
+          const [indSaleItems, indRepItems] = await Promise.all([
+            indSaleIds.length > 0
+              ? ctx.db.query.saleItems.findMany({
+                  where: inArray(saleItems.saleId, indSaleIds),
+                  columns: {
+                    saleId: true,
+                    productId: true,
+                    quantity: true,
+                    rate: true,
+                    totalAmount: true,
+                    ptsPerQty: true,
+                    totalPts: true,
+                    isFree: true,
+                    pricingTier: true,
+                  },
+                })
+              : Promise.resolve([]),
+            indRepIds.length > 0
+              ? ctx.db.query.replacementItems.findMany({
+                  where: inArray(replacementItems.replacementId, indRepIds),
+                  columns: {
+                    replacementId: true,
+                    productId: true,
+                    quantity: true,
+                  },
+                })
+              : Promise.resolve([]),
+          ]);
+
+          const matrix = computeBpsMatrix({
+            month: input.month ?? startStr.slice(0, 7),
+            branchId: indUser.branchId,
+            branchName: "Individual",
+            users: [indUser, ...mgrUsers],
+            managerLinks: indManagerLinks,
+            products: allProducts,
+            componentRows,
+            sales: indSales,
+            saleItems: indSaleItems,
+            dailyReports: indReports,
+            customerVisits: indVisits,
+            closingStockByProduct: new Map(),
+            replacements: indReplacements,
+            replacementItems: indRepItems,
+          });
+
+          individualBps =
+            matrix.srRows.find((r) => r.userId === indUserId) ?? null;
+          bpsCatalog = matrix.catalog;
+        }
+      }
+
       return {
         sales: salesData,
         attendance: attendanceData,
         yearlyStats,
         summary,
+        individualBps,
+        bpsCatalog,
       };
     }),
 
@@ -954,5 +1115,295 @@ export const reportsRouter = createTRPCRouter({
         if (row.m) set.add(row.m);
       }
       return Array.from(set).sort((a, b) => b.localeCompare(a));
+    }),
+
+  createBpsEntry: featureProtectedProcedure("reports")
+    .input(
+      z.object({
+        branchId: z.number(),
+        userId: z.string().uuid(),
+        entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        customerName: z.string().optional(),
+        customerMobile: z.string().optional(),
+        registerType: z.enum(["Sale", "Advance"]).default("Sale"),
+        pmdDays: z.number().int().min(0).max(31).default(0),
+        demosCount: z.number().int().min(0).max(500).default(0),
+        advancePaymentAmount: z.number().min(0).default(0),
+        receivedAmount: z.number().min(0).default(0),
+        items: z
+          .array(
+            z.object({
+              productId: z.number(),
+              pricingTier: z.enum(["single", "disc", "bulk", "free"]),
+              quantity: z.number().int().min(1),
+            }),
+          )
+          .default([]),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (
+        ctx.dbUser.role !== "Admin" &&
+        ctx.dbUser.role !== "Developer"
+      ) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Only Admins or Developers can add BPS entries.",
+        });
+      }
+
+      const [yearStr, monStr, dayStr] = input.entryDate.split("-");
+      const entryDateObj = new Date(
+        Date.UTC(Number(yearStr), Number(monStr) - 1, Number(dayStr), 12, 0, 0),
+      );
+      const monthStr = `${yearStr}-${monStr}`;
+      const monthStart = new Date(
+        Date.UTC(Number(yearStr), Number(monStr) - 1, 1, 0, 0, 0),
+      );
+      const monthEnd = new Date(
+        Date.UTC(Number(yearStr), Number(monStr), 0, 23, 59, 59, 999),
+      );
+
+      return ctx.db.transaction(async (tx) => {
+        const [mgrLink, allProducts, componentRows] = await Promise.all([
+          tx.query.userManagers.findFirst({
+            where: eq(userManagers.userId, input.userId),
+          }),
+          tx.query.products.findMany(),
+          tx.query.productComponents.findMany(),
+        ]);
+
+        const prodById = new Map(allProducts.map((p) => [p.id, p]));
+        const compMap = new Map<
+          number,
+          { componentProductId: number; quantityPerPack: number }[]
+        >();
+        for (const c of componentRows) {
+          const list = compMap.get(c.comboProductId) ?? [];
+          list.push({
+            componentProductId: c.componentProductId,
+            quantityPerPack: c.quantityPerPack,
+          });
+          compMap.set(c.comboProductId, list);
+        }
+
+        let mainQty = 0;
+        let freeQty = 0;
+        let invoiceTotal = 0;
+
+        const computedItems = input.items.map((it) => {
+          const prod = prodById.get(it.productId);
+          if (!prod) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `Product #${it.productId} not found`,
+            });
+          }
+          const isFree = it.pricingTier === "free";
+          const rate = isFree
+            ? 0
+            : it.pricingTier === "bulk" && prod.bulkPrice !== null
+              ? Number(prod.bulkPrice)
+              : it.pricingTier === "disc" && prod.discPrice !== null
+                ? Number(prod.discPrice)
+                : Number(prod.price);
+          const totalAmount = rate * it.quantity;
+          const ptsPerQty = isFree ? 0 : Number(prod.pointsPerQty ?? 0);
+          const totalPts = ptsPerQty * it.quantity;
+
+          if (isFree) freeQty += it.quantity;
+          else mainQty += it.quantity;
+          invoiceTotal += totalAmount;
+
+          return {
+            productId: prod.id,
+            productType: prod.productType,
+            quantity: it.quantity,
+            isFree,
+            pricingTier: it.pricingTier,
+            rate: rate.toFixed(2),
+            totalAmount: totalAmount.toFixed(2),
+            ptsPerQty: ptsPerQty.toFixed(2),
+            totalPts: totalPts.toFixed(2),
+          };
+        });
+
+        const totalQty = mainQty + freeQty;
+        const collected = input.advancePaymentAmount + input.receivedAmount;
+        const balanceAmount = Math.max(0, invoiceTotal - collected);
+
+        let createdSaleId: number | null = null;
+        if (
+          computedItems.length > 0 ||
+          input.advancePaymentAmount > 0 ||
+          input.receivedAmount > 0
+        ) {
+          const orderNum = `BPS-${monthStr.replace("-", "")}-${Date.now().toString().slice(-6)}`;
+          const [insertedSale] = await tx
+            .insert(sales)
+            .values({
+              branchId: input.branchId,
+              orderDate: entryDateObj,
+              invoiceDate: entryDateObj,
+              orderNumber: orderNum,
+              registerType: input.registerType,
+              status: "Approved",
+              userId: input.userId,
+              managerId: mgrLink?.managerId ?? null,
+              customerName: input.customerName?.trim() || null,
+              mainQty,
+              freeQty,
+              totalQty,
+              basicInvoiceValue: invoiceTotal.toFixed(2),
+              invoiceAmount: invoiceTotal.toFixed(2),
+              advancePaymentAmount: input.advancePaymentAmount.toFixed(2),
+              receivedAmount: input.receivedAmount.toFixed(2),
+              balanceAmount: balanceAmount.toFixed(2),
+            })
+            .returning({ id: sales.id });
+
+          createdSaleId = insertedSale?.id ?? null;
+
+          if (createdSaleId && computedItems.length > 0) {
+            await tx.insert(saleItems).values(
+              computedItems.map((ci) => ({
+                saleId: createdSaleId!,
+                productId: ci.productId,
+                quantity: ci.quantity,
+                rate: ci.rate,
+                totalAmount: ci.totalAmount,
+                ptsPerQty: ci.ptsPerQty,
+                totalPts: ci.totalPts,
+                isFree: ci.isFree,
+                pricingTier: ci.pricingTier,
+              })),
+            );
+
+            // Deduct BOM physical SKUs from branch inventory
+            const exploded = explodeSaleItemsToPhysicalSkus(
+              computedItems.map((ci) => ({
+                productId: ci.productId,
+                quantity: ci.quantity,
+                productType: ci.productType,
+              })),
+              compMap,
+            );
+            for (const e of exploded) {
+              await tx
+                .update(inventory)
+                .set({
+                  quantity: sql`GREATEST(0, ${inventory.quantity} - ${e.quantity})`,
+                })
+                .where(
+                  and(
+                    eq(inventory.branchId, input.branchId),
+                    eq(inventory.productId, e.productId),
+                  ),
+                );
+            }
+          }
+        }
+
+        // Insert PMD daily_reports (distinct dates in month) if pmdDays > 0
+        if (input.pmdDays > 0) {
+          const existingReports = await tx.query.dailyReports.findMany({
+            where: and(
+              eq(dailyReports.userId, input.userId),
+              gte(dailyReports.reportDate, monthStart),
+              lte(dailyReports.reportDate, monthEnd),
+            ),
+            columns: { reportDate: true },
+          });
+          const existingDays = new Set(
+            existingReports.map((r) => r.reportDate.toISOString().slice(0, 10)),
+          );
+          const daysInMonth = new Date(
+            Date.UTC(Number(yearStr), Number(monStr), 0),
+          ).getUTCDate();
+
+          const toInsert: {
+            userId: string;
+            branchId: number;
+            reportDate: Date;
+            content: string;
+          }[] = [];
+
+          for (
+            let offset = 0;
+            offset < daysInMonth && toInsert.length < input.pmdDays;
+            offset++
+          ) {
+            const dNum = ((Number(dayStr) - 1 + offset) % daysInMonth) + 1;
+            const dStr = `${monthStr}-${String(dNum).padStart(2, "0")}`;
+            if (existingDays.has(dStr)) continue;
+            existingDays.add(dStr);
+            toInsert.push({
+              userId: input.userId,
+              branchId: input.branchId,
+              reportDate: new Date(`${dStr}T12:00:00.000Z`),
+              content: `BPS Admin Entry (${monthStr})`,
+            });
+          }
+          if (toInsert.length > 0) {
+            await tx.insert(dailyReports).values(toInsert);
+          }
+        }
+
+        // Insert Demos (customerVisits) if demosCount > 0 and customer info provided/found
+        if (input.demosCount > 0) {
+          let targetCustomerId: string | null = null;
+          if (input.customerMobile?.trim()) {
+            const byMob = await tx.query.customers.findFirst({
+              where: eq(customers.mobile, input.customerMobile.trim()),
+              columns: { id: true },
+            });
+            targetCustomerId = byMob?.id ?? null;
+          }
+          if (!targetCustomerId && input.customerName?.trim()) {
+            const byName = await tx.query.customers.findFirst({
+              where: and(
+                eq(customers.branchId, input.branchId),
+                eq(customers.name, input.customerName.trim()),
+              ),
+              columns: { id: true },
+            });
+            targetCustomerId = byName?.id ?? null;
+          }
+          if (!targetCustomerId && input.customerName?.trim() && input.customerMobile?.trim()) {
+            const [newCust] = await tx
+              .insert(customers)
+              .values({
+                name: input.customerName.trim(),
+                mobile: input.customerMobile.trim(),
+                pincode: "380001",
+                village: "Branch HQ",
+                district: "Ahmedabad",
+                state: "Gujarat",
+                address: "BPS Entry",
+                branchId: input.branchId,
+                createdBy: input.userId,
+                status: "Approved",
+              })
+              .returning({ id: customers.id });
+            targetCustomerId = newCust?.id ?? null;
+          }
+          if (targetCustomerId) {
+            await tx.insert(customerVisits).values(
+              Array.from({ length: input.demosCount }, () => ({
+                userId: input.userId,
+                customerId: targetCustomerId!,
+                date: input.entryDate,
+              })),
+            );
+          }
+        }
+
+        return {
+          saleId: createdSaleId,
+          invoiceAmount: invoiceTotal,
+          balanceAmount,
+          month: monthStr,
+        };
+      });
     }),
 });
