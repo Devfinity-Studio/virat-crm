@@ -42,6 +42,12 @@ export function BpsReportTab() {
   const [entryRevenue, setEntryRevenue] = useState<number>(0);
   const [entryFreshAdvance, setEntryFreshAdvance] = useState<number>(0);
   const [entryOldAdvance, setEntryOldAdvance] = useState<number>(0);
+  const [plantQtys, setPlantQtys] = useState<
+    Record<number, { single: number; disc: number; bulk: number; free: number }>
+  >({});
+  const [otherQtys, setOtherQtys] = useState<
+    Record<number, { qty: number; isFree: boolean }>
+  >({});
 
   const utils = api.useUtils();
   const { data: branches = [] } = api.inventory.getBranches.useQuery();
@@ -105,6 +111,8 @@ export function BpsReportTab() {
       setEntryRevenue(0);
       setEntryFreshAdvance(0);
       setEntryOldAdvance(0);
+      setPlantQtys({});
+      setOtherQtys({});
       void utils.reports.invalidate();
     },
     onError: (err) => {
@@ -114,26 +122,73 @@ export function BpsReportTab() {
 
   // Live auto-calculated BPS preview values
   const liveCalc = useMemo(() => {
-    const totalRev = entryRevenue || 0;
+    let paidUnits = 0;
+    let freeUnits = 0;
+    let plantsRev = 0;
+    let othersRev = 0;
+    let totalPoints = 0;
+
+    for (const p of bps?.catalog.plants ?? []) {
+      const q = plantQtys[p.id];
+      if (!q) continue;
+      const s = q.single || 0;
+      const d = q.disc || 0;
+      const b = q.bulk || 0;
+      const f = q.free || 0;
+      paidUnits += s + d + b;
+      freeUnits += f;
+      plantsRev +=
+        s * p.price +
+        d * (p.discPrice ?? p.price) +
+        b * (p.bulkPrice ?? p.price);
+      totalPoints += (s + d + b) * p.pointsPerQty;
+    }
+
+    for (const prod of [
+      ...(bps?.catalog.singles ?? []),
+      ...(bps?.catalog.combos ?? []),
+    ]) {
+      const q = otherQtys[prod.id];
+      if (!q || !q.qty) continue;
+      if (q.isFree) {
+        freeUnits += q.qty;
+      } else {
+        paidUnits += q.qty;
+        othersRev += q.qty * prod.price;
+        totalPoints += q.qty * prod.pointsPerQty;
+      }
+    }
+
+    const itemRev = plantsRev + othersRev;
+    const totalRev = entryRevenue > 0 ? entryRevenue : itemRev;
     const totalAdvances = (entryFreshAdvance || 0) + (entryOldAdvance || 0);
     const balance = Math.max(0, totalRev - totalAdvances);
     const avgPmd = (entryPmdDays || 0) / 30;
     const cust = entryCustomers || 0;
     const demos = entryDemos || 0;
     return {
+      paidUnits,
+      freeUnits,
+      itemRev,
       totalRev,
+      totalPoints,
       totalAdvances,
       balance,
       avgPmd,
       dToC: cust > 0 ? demos / cust : 0,
     };
   }, [
+    bps?.catalog.combos,
+    bps?.catalog.plants,
+    bps?.catalog.singles,
     entryCustomers,
     entryDemos,
     entryFreshAdvance,
     entryOldAdvance,
     entryPmdDays,
     entryRevenue,
+    otherQtys,
+    plantQtys,
   ]);
 
   const handleSaveEntry = (e: React.FormEvent) => {
@@ -147,6 +202,29 @@ export function BpsReportTab() {
       return;
     }
 
+    const items: {
+      productId: number;
+      pricingTier: "single" | "disc" | "bulk" | "free";
+      quantity: number;
+    }[] = [];
+
+    for (const [pidStr, q] of Object.entries(plantQtys)) {
+      const pid = Number(pidStr);
+      if (q.single > 0) items.push({ productId: pid, pricingTier: "single", quantity: q.single });
+      if (q.disc > 0) items.push({ productId: pid, pricingTier: "disc", quantity: q.disc });
+      if (q.bulk > 0) items.push({ productId: pid, pricingTier: "bulk", quantity: q.bulk });
+      if (q.free > 0) items.push({ productId: pid, pricingTier: "free", quantity: q.free });
+    }
+    for (const [pidStr, q] of Object.entries(otherQtys)) {
+      if (q.qty > 0) {
+        items.push({
+          productId: Number(pidStr),
+          pricingTier: q.isFree ? "free" : "single",
+          quantity: q.qty,
+        });
+      }
+    }
+
     createBpsEntry.mutate({
       branchId: entryBranchId,
       glId: entryGlId,
@@ -155,10 +233,10 @@ export function BpsReportTab() {
       pmdDays: entryPmdDays,
       demosCount: entryDemos,
       customersCount: entryCustomers,
-      revenueAmount: entryRevenue,
+      revenueAmount: liveCalc.totalRev,
       freshAdvanceAmount: entryFreshAdvance,
       oldAdvanceAmount: entryOldAdvance,
-      items: [],
+      items,
     });
   };
 
@@ -877,11 +955,23 @@ export function BpsReportTab() {
               </div>
 
               {/* Live Auto-Calculated Preview Strip */}
-              <div className="grid grid-cols-2 gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs md:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs md:grid-cols-6">
+                <div>
+                  <p className="text-slate-500">Paid / Free Units</p>
+                  <p className="mt-1 text-sm font-bold text-slate-900">
+                    {liveCalc.paidUnits} / {liveCalc.freeUnits}
+                  </p>
+                </div>
                 <div>
                   <p className="text-slate-500">Total Revenue</p>
                   <p className="mt-1 text-sm font-bold text-slate-900">
                     ₹{liveCalc.totalRev.toLocaleString("en-IN")}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-500">Points</p>
+                  <p className="mt-1 text-sm font-bold text-amber-700">
+                    {liveCalc.totalPoints.toFixed(1)} pts
                   </p>
                 </div>
                 <div>
@@ -897,16 +987,153 @@ export function BpsReportTab() {
                   </p>
                 </div>
                 <div>
-                  <p className="text-slate-500">Avg PMD</p>
-                  <p className="mt-1 text-sm font-bold text-blue-700">
-                    {liveCalc.avgPmd.toFixed(2)}
+                  <p className="text-slate-500">Avg PMD / D:C</p>
+                  <p className="mt-1 text-sm font-bold text-indigo-700">
+                    {liveCalc.avgPmd.toFixed(2)} • {liveCalc.dToC.toFixed(2)}
                   </p>
                 </div>
-                <div>
-                  <p className="text-slate-500">D/C Ratio</p>
-                  <p className="mt-1 text-sm font-bold text-indigo-700">
-                    {liveCalc.dToC.toFixed(2)}
-                  </p>
+              </div>
+
+              {/* Plants (Single / Disc / Bulk / Free) */}
+              <div>
+                <h3 className="mb-2 text-xs font-bold tracking-wider text-slate-600 uppercase">
+                  Plants (Single / Disc / Bulk / Free)
+                </h3>
+                <div className="max-h-52 overflow-y-auto rounded-2xl border border-slate-200">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 bg-slate-50 font-bold text-slate-700">
+                      <tr>
+                        <th className="px-3 py-2">Plant</th>
+                        <th className="px-2 py-2 text-right">Single</th>
+                        <th className="px-2 py-2 text-right">Disc</th>
+                        <th className="px-2 py-2 text-right">Bulk</th>
+                        <th className="px-2 py-2 text-right">Free</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {bps.catalog.plants.map((p) => {
+                        const q = plantQtys[p.id] ?? {
+                          single: 0,
+                          disc: 0,
+                          bulk: 0,
+                          free: 0,
+                        };
+                        const setTier = (
+                          tier: "single" | "disc" | "bulk" | "free",
+                          val: number,
+                        ) =>
+                          setPlantQtys((prev) => ({
+                            ...prev,
+                            [p.id]: { ...q, [tier]: Math.max(0, val || 0) },
+                          }));
+                        return (
+                          <tr key={p.id}>
+                            <td className="px-3 py-1.5 font-medium text-slate-800">
+                              {p.name}{" "}
+                              <span className="text-[10px] text-slate-400">
+                                (₹{p.price}/{p.discPrice ?? p.price}/
+                                {p.bulkPrice ?? p.price})
+                              </span>
+                            </td>
+                            {(["single", "disc", "bulk", "free"] as const).map(
+                              (tier) => (
+                                <td key={tier} className="px-2 py-1 text-right">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={q[tier] || ""}
+                                    onChange={(e) =>
+                                      setTier(tier, Number(e.target.value))
+                                    }
+                                    placeholder="0"
+                                    className="w-16 rounded-lg border border-slate-200 px-2 py-1 text-right text-xs"
+                                  />
+                                </td>
+                              ),
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Single & Combi Products */}
+              <div>
+                <h3 className="mb-2 text-xs font-bold tracking-wider text-slate-600 uppercase">
+                  Single & Combi Products
+                </h3>
+                <div className="max-h-48 overflow-y-auto rounded-2xl border border-slate-200">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 bg-slate-50 font-bold text-slate-700">
+                      <tr>
+                        <th className="px-3 py-2">Product</th>
+                        <th className="px-2 py-2 text-right">Rate</th>
+                        <th className="px-2 py-2 text-right">Qty</th>
+                        <th className="px-3 py-2 text-center">Free?</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {[...bps.catalog.singles, ...bps.catalog.combos].map(
+                        (prod) => {
+                          const q = otherQtys[prod.id] ?? {
+                            qty: 0,
+                            isFree: false,
+                          };
+                          return (
+                            <tr key={prod.id}>
+                              <td className="px-3 py-1.5 font-medium text-slate-800">
+                                {prod.name}{" "}
+                                <span className="text-[10px] text-slate-400">
+                                  ({prod.productType})
+                                </span>
+                              </td>
+                              <td className="px-2 py-1.5 text-right text-slate-500">
+                                ₹{prod.price}
+                              </td>
+                              <td className="px-2 py-1 text-right">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={q.qty || ""}
+                                  onChange={(e) =>
+                                    setOtherQtys((prev) => ({
+                                      ...prev,
+                                      [prod.id]: {
+                                        ...q,
+                                        qty: Math.max(
+                                          0,
+                                          Number(e.target.value) || 0,
+                                        ),
+                                      },
+                                    }))
+                                  }
+                                  placeholder="0"
+                                  className="w-20 rounded-lg border border-slate-200 px-2 py-1 text-right text-xs"
+                                />
+                              </td>
+                              <td className="px-3 py-1 text-center">
+                                <input
+                                  type="checkbox"
+                                  checked={q.isFree}
+                                  onChange={(e) =>
+                                    setOtherQtys((prev) => ({
+                                      ...prev,
+                                      [prod.id]: {
+                                        ...q,
+                                        isFree: e.target.checked,
+                                      },
+                                    }))
+                                  }
+                                />
+                              </td>
+                            </tr>
+                          );
+                        },
+                      )}
+                    </tbody>
+                  </table>
                 </div>
               </div>
 
