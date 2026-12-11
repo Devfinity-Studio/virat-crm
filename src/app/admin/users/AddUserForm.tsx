@@ -20,6 +20,7 @@ export function AddUserForm({ onSuccess }: { onSuccess: () => void }) {
   const [isManualCode, setIsManualCode] = useState(false);
   const [manualCode, setManualCode] = useState("");
   const [debouncedCode, setDebouncedCode] = useState("");
+  const [employeeType, setEmployeeType] = useState<"new" | "existing">("new");
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -125,6 +126,7 @@ export function AddUserForm({ onSuccess }: { onSuccess: () => void }) {
 
     mutation.mutate({
       ...formData,
+      password: employeeType === "new" ? "ViratEmployee" : formData.password,
       branchId: formData.branchId,
       joiningDate: formData.joiningDate ? new Date(formData.joiningDate) : undefined,
       dob: formData.dob ? new Date(formData.dob) : undefined,
@@ -238,20 +240,53 @@ export function AddUserForm({ onSuccess }: { onSuccess: () => void }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Initial Password</Label>
-                  <div className="relative">
-                    <Key className="text-slate-400 absolute top-3 left-3 h-4 w-4" />
-                    <Input
-                      type="password"
-                      className="pl-9 bg-slate-50/50"
-                      value={formData.password}
-                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                      required
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                <Label className="text-xs font-semibold text-slate-700">
+                  Employee Onboarding Type
+                </Label>
+                <div className="flex flex-wrap gap-6 pt-1">
+                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-800">
+                    <input
+                      type="radio"
+                      name="employeeType"
+                      value="new"
+                      checked={employeeType === "new"}
+                      onChange={() => setEmployeeType("new")}
+                      className="h-4 w-4 accent-emerald-600"
                     />
-                  </div>
+                    <span>New Employee</span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-800">
+                    <input
+                      type="radio"
+                      name="employeeType"
+                      value="existing"
+                      checked={employeeType === "existing"}
+                      onChange={() => setEmployeeType("existing")}
+                      className="h-4 w-4 accent-emerald-600"
+                    />
+                    <span>Existing Employee</span>
+                  </label>
                 </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                {employeeType === "existing" && (
+                  <div className="space-y-2">
+                    <Label>Initial Password</Label>
+                    <div className="relative">
+                      <Key className="text-slate-400 absolute top-3 left-3 h-4 w-4" />
+                      <Input
+                        type="password"
+                        className="pl-9 bg-slate-50/50"
+                        value={formData.password}
+                        onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                        required
+                        minLength={6}
+                      />
+                    </div>
+                  </div>
+                )}
                 <div className="space-y-2">
                   <Label>Date of Joining</Label>
                   <Input

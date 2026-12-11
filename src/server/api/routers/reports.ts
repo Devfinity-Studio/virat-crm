@@ -356,47 +356,87 @@ export const reportsRouter = createTRPCRouter({
         pmd: pmdData.length,
       };
 
-      // 6. Individual Report (Profile + Month-Wise & Averages for Personal PMD, Group PMD, Points, Customer, Products, Per Head)
+      // 6. Individual Report (Crystal Reports EMPLOYEE INDIVIDUAL PERFORMANCE REPORT format)
       let individualBps = null;
       let bpsCatalog = null;
       let individualReport: {
         profile: {
           id: string;
           name: string;
+          fatherName: string | null;
           employeeCode: string | null;
           designation: string;
+          company: string;
           branchName: string;
           profilePhoto: string | null;
           joiningDate: Date | null;
+          dob: string | Date | null;
+          promotionDate: Date | null;
         };
         dateRange: { start: string; end: string };
         months: {
           month: string;
           personalPmd: number;
+          personalPoints: number;
+          personalCust: number;
+          groups: number;
           groupPmd: number;
-          totalPoints: number;
-          totalCustomers: number;
-          totalProducts: number;
-          perHead: number;
-          perHeadRevenue: number;
+          groupPoints: number;
+          revenue: number;
+          avgSellingPricePP: number;
+          avgPmdPG: number;
+          pointsPG: number;
+          plantsPG: number;
+          growminPG: number;
+          othersPG: number;
+          dc: number;
+          pc: number;
+          prodDemos: number;
+          prodPoints: number;
+          prodCust: number;
+          prodRevenue: number;
         }[];
-        summary: {
+        grandTotal: {
           personalPmd: number;
+          personalPoints: number;
+          personalCust: number;
+          groups: number;
           groupPmd: number;
-          totalPoints: number;
-          totalCustomers: number;
-          totalProducts: number;
-          perHead: number;
-          perHeadRevenue: number;
+          groupPoints: number;
+          revenue: number;
+          avgSellingPricePP: number;
+          avgPmdPG: number;
+          pointsPG: number;
+          plantsPG: number;
+          growminPG: number;
+          othersPG: number;
+          dc: number;
+          pc: number;
+          prodDemos: number;
+          prodPoints: number;
+          prodCust: number;
+          prodRevenue: number;
         };
-        averages: {
+        grandAvg: {
           personalPmd: number;
+          personalPoints: number;
+          personalCust: number;
+          groups: number;
           groupPmd: number;
-          totalPoints: number;
-          totalCustomers: number;
-          totalProducts: number;
-          perHead: number;
-          perHeadRevenue: number;
+          groupPoints: number;
+          revenue: number;
+          avgSellingPricePP: number;
+          avgPmdPG: number;
+          pointsPG: number;
+          plantsPG: number;
+          growminPG: number;
+          othersPG: number;
+          dc: number;
+          pc: number;
+          prodDemos: number;
+          prodPoints: number;
+          prodCust: number;
+          prodRevenue: number;
         };
         isMultiMonth: boolean;
       } | null = null;
@@ -422,11 +462,14 @@ export const reportsRouter = createTRPCRouter({
               id: true,
               firstName: true,
               lastName: true,
+              fatherName: true,
               role: true,
               joiningRole: true,
               employeeCode: true,
               profilePhoto: true,
               joiningDate: true,
+              dob: true,
+              promotionDate: true,
               isActive: true,
               branchId: true,
             },
@@ -514,41 +557,80 @@ export const reportsRouter = createTRPCRouter({
             ]),
           );
 
-          const [groupReports, mgrUsers] = await Promise.all([
-            groupMemberIds.length > 0
-              ? ctx.db.query.dailyReports.findMany({
-                  where: and(
-                    inArray(dailyReports.userId, groupMemberIds),
-                    gte(dailyReports.reportDate, start),
-                    lte(dailyReports.reportDate, end),
-                  ),
-                  columns: { userId: true, reportDate: true },
-                })
-              : Promise.resolve([]),
-            indManagerLinks.length > 0
-              ? ctx.db.query.users.findMany({
-                  where: inArray(
-                    users.id,
-                    indManagerLinks.map((m) => m.managerId),
-                  ),
-                  columns: {
-                    id: true,
-                    firstName: true,
-                    lastName: true,
-                    role: true,
-                    employeeCode: true,
-                    isActive: true,
-                  },
-                })
-              : Promise.resolve([]),
-          ]);
+          const [groupReports, groupSales, groupVisits, mgrUsers] =
+            await Promise.all([
+              groupMemberIds.length > 0
+                ? ctx.db.query.dailyReports.findMany({
+                    where: and(
+                      inArray(dailyReports.userId, groupMemberIds),
+                      gte(dailyReports.reportDate, start),
+                      lte(dailyReports.reportDate, end),
+                    ),
+                    columns: { userId: true, reportDate: true },
+                  })
+                : Promise.resolve([]),
+              groupMemberIds.length > 0
+                ? ctx.db.query.sales.findMany({
+                    where: and(
+                      inArray(sales.userId, groupMemberIds),
+                      gte(sales.orderDate, start),
+                      lte(sales.orderDate, end),
+                    ),
+                    columns: {
+                      id: true,
+                      userId: true,
+                      managerId: true,
+                      customerId: true,
+                      customerName: true,
+                      status: true,
+                      cmrId: true,
+                      registerType: true,
+                      orderDate: true,
+                      invoiceAmount: true,
+                      advancePaymentAmount: true,
+                      receivedAmount: true,
+                      balanceAmount: true,
+                    },
+                  })
+                : Promise.resolve([]),
+              groupMemberIds.length > 0
+                ? ctx.db.query.customerVisits.findMany({
+                    where: and(
+                      inArray(customerVisits.userId, groupMemberIds),
+                      gte(customerVisits.date, startStr),
+                      lte(customerVisits.date, endStr),
+                    ),
+                    columns: { userId: true, date: true },
+                  })
+                : Promise.resolve([]),
+              indManagerLinks.length > 0
+                ? ctx.db.query.users.findMany({
+                    where: inArray(
+                      users.id,
+                      indManagerLinks.map((m) => m.managerId),
+                    ),
+                    columns: {
+                      id: true,
+                      firstName: true,
+                      lastName: true,
+                      role: true,
+                      employeeCode: true,
+                      isActive: true,
+                    },
+                  })
+                : Promise.resolve([]),
+            ]);
 
           const indSaleIds = indSales.map((s) => s.id);
+          const groupSaleIds = groupSales.map((s) => s.id);
+          const allRelevantSaleIds = Array.from(
+            new Set([...indSaleIds, ...groupSaleIds]),
+          );
           const indRepIds = indReplacements.map((r) => r.id);
-          const [indSaleItems, indRepItems] = await Promise.all([
-            indSaleIds.length > 0
+          const [allRelevantSaleItems, indRepItems] = await Promise.all([
+            allRelevantSaleIds.length > 0
               ? ctx.db.query.saleItems.findMany({
-                  where: inArray(saleItems.saleId, indSaleIds),
+                  where: inArray(saleItems.saleId, allRelevantSaleIds),
                   columns: {
                     saleId: true,
                     productId: true,
@@ -573,6 +655,11 @@ export const reportsRouter = createTRPCRouter({
                 })
               : Promise.resolve([]),
           ]);
+
+          const indSaleIdSet = new Set(indSaleIds);
+          const indSaleItems = allRelevantSaleItems.filter((it) =>
+            indSaleIdSet.has(it.saleId),
+          );
 
           const matrix = computeBpsMatrix({
             month: input.month ?? startStr.slice(0, 7),
@@ -601,8 +688,8 @@ export const reportsRouter = createTRPCRouter({
             indSales.forEach((s) =>
               monthKeysSet.add(s.orderDate.toISOString().slice(0, 7)),
             );
-            indReports.forEach((r) =>
-              monthKeysSet.add(r.reportDate.toISOString().slice(0, 7)),
+            groupSales.forEach((s) =>
+              monthKeysSet.add(s.orderDate.toISOString().slice(0, 7)),
             );
             groupReports.forEach((r) =>
               monthKeysSet.add(r.reportDate.toISOString().slice(0, 7)),
@@ -620,19 +707,29 @@ export const reportsRouter = createTRPCRouter({
             }
           }
 
+          const prodById = new Map(allProducts.map((p) => [p.id, p]));
+          const growminIds = new Set(
+            allProducts
+              .filter((p) => p.name.toLowerCase().includes("growmin"))
+              .map((p) => p.id),
+          );
+          const groupCount = 1;
+
           const sortedMonths = Array.from(monthKeysSet).sort();
           const computeSlice = (
             mKey: string | null,
-            sliceReports: typeof indReports,
-            sliceGroupReports: typeof groupReports,
-            sliceSales: typeof indSales,
-            sliceVisits: typeof indVisits,
+            sliceIndReports: typeof indReports,
+            sliceIndSales: typeof indSales,
+            sliceIndVisits: typeof indVisits,
+            sliceGrpReports: typeof groupReports,
+            sliceGrpSales: typeof groupSales,
+            sliceGrpVisits: typeof groupVisits,
           ) => {
-            const sliceSaleIds = new Set(sliceSales.map((s) => s.id));
-            const sliceItems = indSaleItems.filter((it) =>
-              sliceSaleIds.has(it.saleId),
+            const sliceIndSaleIds = new Set(sliceIndSales.map((s) => s.id));
+            const sliceIndItems = allRelevantSaleItems.filter((it) =>
+              sliceIndSaleIds.has(it.saleId),
             );
-            const mMatrix = computeBpsMatrix({
+            const indMatrix = computeBpsMatrix({
               month: mKey ?? startStr.slice(0, 7),
               branchId: indUser.branchId,
               branchName: branchRow?.name ?? "Branch",
@@ -640,98 +737,181 @@ export const reportsRouter = createTRPCRouter({
               managerLinks: indManagerLinks,
               products: allProducts,
               componentRows,
-              sales: sliceSales,
-              saleItems: sliceItems,
-              dailyReports: sliceReports,
-              customerVisits: sliceVisits,
+              sales: sliceIndSales,
+              saleItems: sliceIndItems,
+              dailyReports: sliceIndReports,
+              customerVisits: sliceIndVisits,
               closingStockByProduct: new Map(),
             });
-            const sr = mMatrix.srRows.find((r) => r.userId === indUserId);
+            const sr = indMatrix.srRows.find((r) => r.userId === indUserId);
 
-            const groupPmdSet = new Set<string>();
-            for (const gr of sliceGroupReports) {
-              groupPmdSet.add(
+            // Group totals
+            const sliceGrpSaleIds = new Set(sliceGrpSales.map((s) => s.id));
+            const sliceGrpItems = allRelevantSaleItems.filter((it) =>
+              sliceGrpSaleIds.has(it.saleId),
+            );
+            const grpMatrix = computeBpsMatrix({
+              month: mKey ?? startStr.slice(0, 7),
+              branchId: indUser.branchId,
+              branchName: branchRow?.name ?? "Branch",
+              users: [indUser, ...mgrUsers],
+              managerLinks: indManagerLinks,
+              products: allProducts,
+              componentRows,
+              sales: sliceGrpSales,
+              saleItems: sliceGrpItems,
+              dailyReports: sliceGrpReports,
+              customerVisits: sliceGrpVisits,
+              closingStockByProduct: new Map(),
+            });
+
+            const gt = grpMatrix.totals;
+            const grpPmdSet = new Set<string>();
+            for (const gr of sliceGrpReports) {
+              grpPmdSet.add(
                 `${gr.userId}:${gr.reportDate.toISOString().slice(0, 10)}`,
               );
             }
-            const personalPmd = sr?.pmd ?? 0;
-            const groupPmd = groupPmdSet.size;
-            const totalPoints = sr?.totalPoints ?? 0;
-            const totalCustomers = sr?.customersCount ?? 0;
-            const totalProducts = (sr?.totalUnits ?? 0) + (sr?.freeUnits ?? 0);
-            const avgPmd = personalPmd / 30;
-            const perHead = avgPmd > 0 ? totalPoints / avgPmd : 0;
-            const perHeadRevenue =
-              avgPmd > 0 ? (sr?.totalRevenue ?? 0) / avgPmd : 0;
+            const groupPmd = grpPmdSet.size;
+            const avgPmdPG = groupPmd / 30 / groupCount;
+
+            let grpPlantUnits = 0;
+            let grpGrowminUnits = 0;
+            let grpOthersUnits = 0;
+            for (const item of sliceGrpItems) {
+              if (item.isFree) continue;
+              const prod = prodById.get(item.productId);
+              if (!prod) continue;
+              if (prod.productType === "plant") {
+                grpPlantUnits += item.quantity;
+              } else if (growminIds.has(prod.id)) {
+                grpGrowminUnits += item.quantity;
+              } else {
+                grpOthersUnits += item.quantity;
+              }
+            }
+
+            const totalGrpUnits = gt.totalUnits;
+            const revenue = gt.totalRevenue;
+            const groupPoints = gt.totalPoints;
+            const groupCust = gt.customersCount;
+            const groupDemos = gt.demos;
+            const headBase = avgPmdPG * groupCount;
 
             return {
-              personalPmd,
+              personalPmd: sr?.pmd ?? 0,
+              personalPoints: sr?.totalPoints ?? 0,
+              personalCust: sr?.customersCount ?? 0,
+              groups: groupCount,
               groupPmd,
-              totalPoints,
-              totalCustomers,
-              totalProducts,
-              perHead,
-              perHeadRevenue,
+              groupPoints,
+              revenue,
+              avgSellingPricePP:
+                totalGrpUnits > 0 ? Math.round(revenue / totalGrpUnits) : 0,
+              avgPmdPG,
+              pointsPG: groupPoints / groupCount,
+              plantsPG: grpPlantUnits / groupCount,
+              growminPG: grpGrowminUnits / groupCount,
+              othersPG: grpOthersUnits / groupCount,
+              dc: groupCust > 0 ? groupDemos / groupCust : 0,
+              pc: groupCust > 0 ? totalGrpUnits / groupCust : 0,
+              prodDemos: headBase > 0 ? groupDemos / headBase : 0,
+              prodPoints: headBase > 0 ? groupPoints / headBase : 0,
+              prodCust: headBase > 0 ? groupCust / headBase : 0,
+              prodRevenue: headBase > 0 ? revenue / headBase : 0,
             };
           };
 
           const monthlyRows = sortedMonths.map((mKey) => {
-            const mSales = indSales.filter(
+            const mIndSales = indSales.filter(
               (s) => s.orderDate.toISOString().slice(0, 7) === mKey,
             );
-            const mReps = indReports.filter(
+            const mIndReps = indReports.filter(
               (r) => r.reportDate.toISOString().slice(0, 7) === mKey,
+            );
+            const mIndVisits = indVisits.filter((v) => v.date.startsWith(mKey));
+            const mGrpSales = groupSales.filter(
+              (s) => s.orderDate.toISOString().slice(0, 7) === mKey,
             );
             const mGrpReps = groupReports.filter(
               (r) => r.reportDate.toISOString().slice(0, 7) === mKey,
             );
-            const mVisits = indVisits.filter((v) => v.date.startsWith(mKey));
+            const mGrpVisits = groupVisits.filter((v) => v.date.startsWith(mKey));
             return {
               month: mKey,
-              ...computeSlice(mKey, mReps, mGrpReps, mSales, mVisits),
+              ...computeSlice(
+                mKey,
+                mIndReps,
+                mIndSales,
+                mIndVisits,
+                mGrpReps,
+                mGrpSales,
+                mGrpVisits,
+              ),
             };
           });
 
-          const sumSlice = computeSlice(
+          const totalSlice = computeSlice(
             null,
             indReports,
-            groupReports,
             indSales,
             indVisits,
+            groupReports,
+            groupSales,
+            groupVisits,
           );
+          const grandTotal = {
+            ...totalSlice,
+            groups: monthlyRows.reduce((a, r) => a + r.groups, 0) || groupCount,
+          };
+
           const n = monthlyRows.length || 1;
-          const avgRow = {
-            personalPmd:
-              monthlyRows.reduce((a, r) => a + r.personalPmd, 0) / n,
-            groupPmd: monthlyRows.reduce((a, r) => a + r.groupPmd, 0) / n,
-            totalPoints:
-              monthlyRows.reduce((a, r) => a + r.totalPoints, 0) / n,
-            totalCustomers:
-              monthlyRows.reduce((a, r) => a + r.totalCustomers, 0) / n,
-            totalProducts:
-              monthlyRows.reduce((a, r) => a + r.totalProducts, 0) / n,
-            perHead: monthlyRows.reduce((a, r) => a + r.perHead, 0) / n,
-            perHeadRevenue:
-              monthlyRows.reduce((a, r) => a + r.perHeadRevenue, 0) / n,
+          const avgOf = (fn: (r: (typeof monthlyRows)[number]) => number) =>
+            monthlyRows.reduce((a, r) => a + fn(r), 0) / n;
+
+          const grandAvg = {
+            personalPmd: avgOf((r) => r.personalPmd),
+            personalPoints: avgOf((r) => r.personalPoints),
+            personalCust: avgOf((r) => r.personalCust),
+            groups: avgOf((r) => r.groups),
+            groupPmd: avgOf((r) => r.groupPmd),
+            groupPoints: avgOf((r) => r.groupPoints),
+            revenue: avgOf((r) => r.revenue),
+            avgSellingPricePP: avgOf((r) => r.avgSellingPricePP),
+            avgPmdPG: avgOf((r) => r.avgPmdPG),
+            pointsPG: avgOf((r) => r.pointsPG),
+            plantsPG: avgOf((r) => r.plantsPG),
+            growminPG: avgOf((r) => r.growminPG),
+            othersPG: avgOf((r) => r.othersPG),
+            dc: avgOf((r) => r.dc),
+            pc: avgOf((r) => r.pc),
+            prodDemos: avgOf((r) => r.prodDemos),
+            prodPoints: avgOf((r) => r.prodPoints),
+            prodCust: avgOf((r) => r.prodCust),
+            prodRevenue: avgOf((r) => r.prodRevenue),
           };
 
           individualReport = {
             profile: {
               id: indUser.id,
               name: `${indUser.firstName} ${indUser.lastName}`.trim(),
+              fatherName: indUser.fatherName,
               employeeCode: indUser.employeeCode,
               designation: indUser.joiningRole ?? indUser.role,
+              company: "VIRAT BIO",
               branchName: branchRow?.name ?? "All Branches",
               profilePhoto: indUser.profilePhoto,
               joiningDate: indUser.joiningDate,
+              dob: indUser.dob,
+              promotionDate: indUser.promotionDate,
             },
             dateRange: {
               start: input.startDate ?? startStr,
               end: input.endDate ?? endStr,
             },
             months: monthlyRows,
-            summary: sumSlice,
-            averages: avgRow,
+            grandTotal,
+            grandAvg,
             isMultiMonth: monthlyRows.length > 1,
           };
         }

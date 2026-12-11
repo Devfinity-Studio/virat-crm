@@ -721,319 +721,409 @@ function ReportsPageContent() {
               </div>
               )}
 
-              {/* Individual Report — Printable & Downloadable Excel Sheet */}
-              {scope === "individual" && reportData?.individualReport && (
-                <div className="overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-sm">
-                  {/* Top Action Bar (hidden when printing) */}
-                  <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-emerald-800 px-5 py-3 text-white">
-                    <div className="flex items-center gap-2 text-sm font-bold tracking-wide">
-                      <BarChart3 className="h-4 w-4 text-emerald-200" />
-                      <span>INDIVIDUAL PERFORMANCE EXCEL SHEET</span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => window.print()}
-                        className="flex items-center gap-1.5 rounded-lg bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-white/25"
-                      >
-                        <Printer className="h-3.5 w-3.5" />
-                        <span>Print Sheet</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!reportData.individualReport) return;
-                          const safeName =
-                            reportData.individualReport.profile.name
-                              .replace(/[^a-zA-Z0-9_-]+/g, "_");
-                          void generateIndividualReportXLSX(
-                            reportData.individualReport,
-                            `Individual_Report_${safeName}_${reportData.individualReport.dateRange.start}_to_${reportData.individualReport.dateRange.end}`,
-                          );
-                        }}
-                        className="flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-1.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-50"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        <span>Download Excel (.xlsx)</span>
-                      </button>
-                    </div>
-                  </div>
+              {/* Individual Report — Crystal/Excel EMPLOYEE INDIVIDUAL PERFORMANCE REPORT */}
+              {scope === "individual" && reportData?.individualReport && (() => {
+                const rep = reportData.individualReport;
+                const fmtDate = (d: Date | string | null | undefined) =>
+                  d
+                    ? new Date(d).toLocaleDateString("en-GB", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })
+                    : "—";
+                const fmtMon = (ym: string) => {
+                  const [y, m] = ym.split("-");
+                  const names = [
+                    "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+                    "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+                  ];
+                  const idx = Number(m) - 1;
+                  return idx >= 0 && idx < 12 && y ? `${names[idx]}${y}` : ym;
+                };
+                const periodLabel = `${fmtMon(rep.dateRange.start.slice(0, 7))} to ${fmtMon(rep.dateRange.end.slice(0, 7))}`;
+                const dashOrNum = (v: number, decimals = 0) =>
+                  v === 0 ? "-" : decimals > 0 ? v.toFixed(decimals) : Math.round(v).toString();
 
-                  {/* Employee Profile Block Above */}
-                  <div className="border-b border-slate-300 bg-slate-50/70 p-4">
-                    <div className="flex flex-col gap-4 md:flex-row md:items-center">
-                      {reportData.individualReport.profile.profilePhoto ? (
-                        <img
-                          src={reportData.individualReport.profile.profilePhoto}
-                          alt={reportData.individualReport.profile.name}
-                          className="h-20 w-20 shrink-0 rounded-xl border border-slate-300 object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-emerald-100 text-2xl font-bold text-emerald-800">
-                          {reportData.individualReport.profile.name
-                            .split(" ")
-                            .map((n) => n[0])
-                            .slice(0, 2)
-                            .join("")}
-                        </div>
-                      )}
+                const renderMetricCells = (
+                  d: typeof rep.grandTotal,
+                  textColorClass = "text-slate-900",
+                ) => (
+                  <>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {dashOrNum(d.personalPmd, 1)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {dashOrNum(d.personalPoints, 1)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {dashOrNum(d.personalCust)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {dashOrNum(d.groups, d.groups % 1 === 0 ? 0 : 1)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {Math.round(d.groupPoints)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-right font-mono ${textColorClass}`}>
+                      {Math.round(d.revenue)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {Math.round(d.avgSellingPricePP)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {d.avgPmdPG.toFixed(2)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {d.pointsPG.toFixed(1)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {dashOrNum(d.plantsPG, 1)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {dashOrNum(d.growminPG, 1)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {dashOrNum(d.othersPG, 1)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {d.dc.toFixed(2)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {d.pc.toFixed(2)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {Math.round(d.prodDemos)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {Math.round(d.prodPoints)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-center font-mono ${textColorClass}`}>
+                      {Math.round(d.prodCust)}
+                    </td>
+                    <td className={`border border-slate-400 px-1.5 py-1.5 text-right font-mono ${textColorClass}`}>
+                      {Math.round(d.prodRevenue)}
+                    </td>
+                  </>
+                );
 
-                      <div className="grid flex-1 grid-cols-1 border-collapse text-xs sm:grid-cols-2 lg:grid-cols-3">
-                        <div className="border border-slate-300 bg-white px-3 py-2">
-                          <span className="font-bold text-slate-500 uppercase">
-                            Name:{" "}
-                          </span>
-                          <span className="font-bold text-slate-900">
-                            {reportData.individualReport.profile.name}
-                          </span>
+                return (
+                  <div className="overflow-hidden rounded-2xl border border-slate-400 bg-white shadow-sm">
+                    {/* Top Action Bar (hidden when printing) */}
+                    <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-slate-300 bg-emerald-800 px-5 py-3 text-white">
+                      <div className="flex items-center gap-2 text-sm font-bold tracking-wide">
+                        <BarChart3 className="h-4 w-4 text-emerald-200" />
+                        <span>EMPLOYEE INDIVIDUAL PERFORMANCE REPORT</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => window.print()}
+                          className="flex items-center gap-1.5 rounded-lg bg-white/15 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-white/25"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                          <span>Print Report</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const safeName = rep.profile.name.replace(
+                              /[^a-zA-Z0-9_-]+/g,
+                              "_",
+                            );
+                            void generateIndividualReportXLSX(
+                              rep,
+                              `Individual_Report_${safeName}_${rep.dateRange.start}_to_${rep.dateRange.end}`,
+                            );
+                          }}
+                          className="flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-1.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-50"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Download Excel (.xlsx)</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Report Sheet Content */}
+                    <div className="p-4 sm:p-6">
+                      {/* Title & Timestamp */}
+                      <div className="mb-2 flex items-end justify-between">
+                        <div className="w-28" />
+                        <h2 className="text-center text-sm font-extrabold tracking-wide text-slate-900 uppercase sm:text-base">
+                          EMPLOYEE INDIVIDUAL PERFORMANCE REPORT
+                        </h2>
+                        <div className="text-right text-[10px] leading-tight text-slate-600">
+                          <div className="font-semibold">Page 1 of 1</div>
+                          <div>{new Date().toLocaleString("en-GB")}</div>
                         </div>
-                        <div className="border border-slate-300 bg-white px-3 py-2">
-                          <span className="font-bold text-slate-500 uppercase">
-                            E-Code:{" "}
-                          </span>
-                          <span className="font-mono font-bold text-slate-900">
-                            {reportData.individualReport.profile.employeeCode ??
-                              "—"}
-                          </span>
+                      </div>
+
+                      {/* Boxed Profile Header Block */}
+                      <div className="mb-3 grid grid-cols-1 border border-slate-700 md:grid-cols-12">
+                        {/* Left Photo Box */}
+                        <div className="flex items-center justify-center border-b border-slate-700 p-2 md:col-span-2 md:border-r md:border-b-0">
+                          {rep.profile.profilePhoto ? (
+                            <img
+                              src={rep.profile.profilePhoto}
+                              alt={rep.profile.name}
+                              className="h-24 w-20 border border-slate-400 object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-24 w-20 items-center justify-center border border-slate-400 bg-slate-100 text-xl font-bold text-slate-700">
+                              {rep.profile.name
+                                .split(" ")
+                                .map((n) => n[0])
+                                .slice(0, 2)
+                                .join("")}
+                            </div>
+                          )}
                         </div>
-                        <div className="border border-slate-300 bg-white px-3 py-2">
-                          <span className="font-bold text-slate-500 uppercase">
-                            Designation:{" "}
-                          </span>
-                          <span className="font-semibold text-slate-900">
-                            {reportData.individualReport.profile.designation}
-                          </span>
+
+                        {/* Center 3x3 Info Grid */}
+                        <div className="grid grid-cols-1 text-[11px] sm:grid-cols-3 md:col-span-8">
+                          <div className="border-b border-dashed border-slate-400 px-2.5 py-1.5 sm:border-r">
+                            <div className="text-[10px] text-slate-500">Name</div>
+                            <div className="font-bold text-slate-900">
+                              {rep.profile.employeeCode
+                                ? `${rep.profile.employeeCode} - ${rep.profile.name.toUpperCase()}`
+                                : rep.profile.name.toUpperCase()}
+                            </div>
+                          </div>
+                          <div className="border-b border-dashed border-slate-400 px-2.5 py-1.5 sm:border-r">
+                            <div className="text-[10px] text-slate-500">
+                              Father name
+                            </div>
+                            <div className="font-bold text-slate-900">
+                              {(rep.profile.fatherName ?? "—").toUpperCase()}
+                            </div>
+                          </div>
+                          <div className="border-b border-dashed border-slate-400 px-2.5 py-1.5">
+                            <div className="text-[10px] text-slate-500">
+                              Designation
+                            </div>
+                            <div className="font-bold text-slate-900">
+                              {rep.profile.designation.toUpperCase()}
+                            </div>
+                          </div>
+
+                          <div className="border-b border-dashed border-slate-400 px-2.5 py-1.5 sm:border-r">
+                            <div className="text-[10px] text-slate-500">
+                              Company
+                            </div>
+                            <div className="font-bold text-slate-900">
+                              {rep.profile.company.toUpperCase()}
+                            </div>
+                          </div>
+                          <div className="border-b border-dashed border-slate-400 px-2.5 py-1.5 sm:border-r">
+                            <div className="text-[10px] text-slate-500">
+                              Branch
+                            </div>
+                            <div className="font-bold text-slate-900">
+                              {rep.profile.branchName.toUpperCase()}
+                            </div>
+                          </div>
+                          <div className="border-b border-dashed border-slate-400 px-2.5 py-1.5">
+                            <div className="text-[10px] text-slate-500">
+                              Account Code
+                            </div>
+                            <div className="font-mono font-bold text-slate-900">
+                              {rep.profile.employeeCode ?? "—"}
+                            </div>
+                          </div>
+
+                          <div className="px-2.5 py-1.5 sm:border-r sm:border-dashed sm:border-slate-400">
+                            <div className="text-[10px] text-slate-500">
+                              Date Of Join
+                            </div>
+                            <div className="font-bold text-slate-900">
+                              {fmtDate(rep.profile.joiningDate)}
+                            </div>
+                          </div>
+                          <div className="px-2.5 py-1.5 sm:border-r sm:border-dashed sm:border-slate-400">
+                            <div className="text-[10px] text-slate-500">
+                              Date Of Birth
+                            </div>
+                            <div className="font-bold text-slate-900">
+                              {fmtDate(rep.profile.dob)}
+                            </div>
+                          </div>
+                          <div className="px-2.5 py-1.5">
+                            <div className="text-[10px] text-slate-500">
+                              Last Promotion Date
+                            </div>
+                            <div className="font-bold text-slate-900">
+                              {fmtDate(rep.profile.promotionDate)}
+                            </div>
+                          </div>
                         </div>
-                        <div className="border border-slate-300 bg-white px-3 py-2">
-                          <span className="font-bold text-slate-500 uppercase">
-                            Branch:{" "}
-                          </span>
-                          <span className="font-semibold text-slate-900">
-                            {reportData.individualReport.profile.branchName}
-                          </span>
+
+                        {/* Right Brand & Period Box */}
+                        <div className="flex flex-col items-center justify-center border-t border-slate-700 p-2 text-center md:col-span-2 md:border-t-0 md:border-l">
+                          <div className="text-sm font-extrabold tracking-tight text-emerald-800">
+                            {rep.profile.company}
+                          </div>
+                          <div className="text-[9px] font-medium text-slate-500">
+                            Performance Statement
+                          </div>
+                          <div className="mt-2 text-xs font-extrabold text-slate-900">
+                            {periodLabel}
+                          </div>
                         </div>
-                        <div className="border border-slate-300 bg-white px-3 py-2">
-                          <span className="font-bold text-slate-500 uppercase">
-                            Joining:{" "}
-                          </span>
-                          <span className="font-semibold text-slate-900">
-                            {reportData.individualReport.profile.joiningDate
-                              ? new Date(
-                                  reportData.individualReport.profile
-                                    .joiningDate,
-                                ).toLocaleDateString("en-IN")
-                              : "—"}
-                          </span>
-                        </div>
-                        <div className="border border-slate-300 bg-emerald-50 px-3 py-2">
-                          <span className="font-bold text-emerald-700 uppercase">
-                            Report Range:{" "}
-                          </span>
-                          <span className="font-mono font-bold text-slate-900">
-                            {reportData.individualReport.dateRange.start} →{" "}
-                            {reportData.individualReport.dateRange.end}
-                          </span>
-                        </div>
+                      </div>
+
+                      {/* 20-Column Crystal/Excel Table */}
+                      <div className="overflow-x-auto">
+                        <table className="w-full border-collapse text-[11px]">
+                          <thead>
+                            <tr className="bg-white font-bold text-red-900">
+                              <th
+                                rowSpan={2}
+                                className="border border-slate-700 px-1.5 py-1.5 text-center"
+                              >
+                                SL.No.
+                              </th>
+                              <th
+                                rowSpan={2}
+                                className="border border-slate-700 px-2 py-1.5 text-center"
+                              >
+                                Month
+                              </th>
+                              <th
+                                colSpan={3}
+                                className="border border-slate-700 px-2 py-1 text-center"
+                              >
+                                Personal
+                              </th>
+                              <th
+                                rowSpan={2}
+                                className="border border-slate-700 px-1.5 py-1.5 text-center"
+                              >
+                                Groups
+                              </th>
+                              <th
+                                rowSpan={2}
+                                className="border border-slate-700 px-1.5 py-1.5 text-center"
+                              >
+                                Group Points
+                              </th>
+                              <th
+                                rowSpan={2}
+                                className="border border-slate-700 px-2 py-1.5 text-center"
+                              >
+                                Revenue
+                              </th>
+                              <th
+                                rowSpan={2}
+                                className="border border-slate-700 px-1.5 py-1.5 text-center"
+                              >
+                                Avg Selling Price P/P
+                              </th>
+                              <th
+                                rowSpan={2}
+                                className="border border-slate-700 px-1.5 py-1.5 text-center"
+                              >
+                                Avg PMD P/G
+                              </th>
+                              <th
+                                rowSpan={2}
+                                className="border border-slate-700 px-1.5 py-1.5 text-center"
+                              >
+                                Points P/G
+                              </th>
+                              <th
+                                rowSpan={2}
+                                className="border border-slate-700 px-1.5 py-1.5 text-center"
+                              >
+                                Plants P/G
+                              </th>
+                              <th
+                                rowSpan={2}
+                                className="border border-slate-700 px-1.5 py-1.5 text-center"
+                              >
+                                Growmin P/G
+                              </th>
+                              <th
+                                rowSpan={2}
+                                className="border border-slate-700 px-1.5 py-1.5 text-center"
+                              >
+                                Others P/G
+                              </th>
+                              <th
+                                colSpan={2}
+                                className="border border-slate-700 px-2 py-1 text-center"
+                              >
+                                Ratios
+                              </th>
+                              <th
+                                colSpan={4}
+                                className="border border-slate-700 px-2 py-1 text-center"
+                              >
+                                Productivity Per Head
+                              </th>
+                            </tr>
+                            <tr className="bg-white font-bold text-red-900">
+                              <th className="border border-slate-700 px-1.5 py-1 text-center">
+                                Pmd
+                              </th>
+                              <th className="border border-slate-700 px-1.5 py-1 text-center">
+                                Points
+                              </th>
+                              <th className="border border-slate-700 px-1.5 py-1 text-center">
+                                Cust.
+                              </th>
+                              <th className="border border-slate-700 px-1.5 py-1 text-center">
+                                DC
+                              </th>
+                              <th className="border border-slate-700 px-1.5 py-1 text-center">
+                                PC
+                              </th>
+                              <th className="border border-slate-700 px-1.5 py-1 text-center">
+                                Demos
+                              </th>
+                              <th className="border border-slate-700 px-1.5 py-1 text-center">
+                                Points
+                              </th>
+                              <th className="border border-slate-700 px-1.5 py-1 text-center">
+                                Cust
+                              </th>
+                              <th className="border border-slate-700 px-1.5 py-1 text-center">
+                                Revenue
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {rep.months.map((m, idx) => (
+                              <tr key={m.month} className="hover:bg-slate-50">
+                                <td className="border border-slate-400 px-1.5 py-1.5 text-center font-mono text-sky-700">
+                                  {idx + 1}
+                                </td>
+                                <td className="border border-slate-400 px-2 py-1.5 text-center font-mono font-semibold text-slate-900">
+                                  {fmtMon(m.month)}
+                                </td>
+                                {renderMetricCells(m)}
+                              </tr>
+                            ))}
+                            <tr className="bg-slate-50 font-bold">
+                              <td className="border border-slate-700 px-1.5 py-1.5" />
+                              <td className="border border-slate-700 px-2 py-1.5 text-center text-teal-700">
+                                GRAND TOTAL
+                              </td>
+                              {renderMetricCells(rep.grandTotal, "text-teal-700")}
+                            </tr>
+                            <tr className="bg-slate-50 font-bold">
+                              <td className="border border-slate-700 px-1.5 py-1.5" />
+                              <td className="border border-slate-700 px-2 py-1.5 text-center text-teal-700">
+                                GRAND AVG
+                              </td>
+                              {renderMetricCells(rep.grandAvg, "text-teal-700")}
+                            </tr>
+                          </tbody>
+                        </table>
                       </div>
                     </div>
                   </div>
-
-                  {/* Excel-Grid Report Table Below */}
-                  <div className="overflow-x-auto">
-                    <table className="w-full border-collapse text-left text-xs">
-                      <thead>
-                        <tr className="bg-slate-200 text-center text-[10px] font-bold text-slate-500">
-                          <th className="w-8 border border-slate-300 py-1" />
-                          <th className="border border-slate-300 py-1">A</th>
-                          <th className="border border-slate-300 py-1">B</th>
-                          <th className="border border-slate-300 py-1">C</th>
-                          <th className="border border-slate-300 py-1">D</th>
-                          <th className="border border-slate-300 py-1">E</th>
-                          <th className="border border-slate-300 py-1">F</th>
-                          <th className="border border-slate-300 py-1">G</th>
-                          <th className="border border-slate-300 py-1">H</th>
-                          <th className="border border-slate-300 py-1">I</th>
-                        </tr>
-                        <tr className="bg-emerald-100 font-bold text-slate-800">
-                          <th className="border border-slate-300 bg-slate-200 px-2 py-2 text-center text-[10px] text-slate-500">
-                            1
-                          </th>
-                          <th className="border border-slate-300 px-3 py-2">
-                            Sl
-                          </th>
-                          <th className="border border-slate-300 px-3 py-2">
-                            Month / Period
-                          </th>
-                          <th className="border border-slate-300 px-3 py-2 text-right">
-                            Personal PMD
-                          </th>
-                          <th className="border border-slate-300 px-3 py-2 text-right">
-                            Group PMD
-                          </th>
-                          <th className="border border-slate-300 px-3 py-2 text-right">
-                            Total Points
-                          </th>
-                          <th className="border border-slate-300 px-3 py-2 text-right">
-                            Total Customer
-                          </th>
-                          <th className="border border-slate-300 px-3 py-2 text-right">
-                            Total Products
-                          </th>
-                          <th className="border border-slate-300 px-3 py-2 text-right">
-                            Per Head (Pts)
-                          </th>
-                          <th className="border border-slate-300 px-3 py-2 text-right">
-                            Per Head (Rev ₹)
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(reportData.individualReport.months.length > 0
-                          ? reportData.individualReport.months
-                          : [
-                              {
-                                month: `${reportData.individualReport.dateRange.start} to ${reportData.individualReport.dateRange.end}`,
-                                ...reportData.individualReport.summary,
-                              },
-                            ]
-                        ).map((m, idx) => (
-                          <tr
-                            key={m.month}
-                            className="bg-white hover:bg-emerald-50/40"
-                          >
-                            <td className="border border-slate-300 bg-slate-100 px-2 py-2 text-center text-[10px] font-bold text-slate-500">
-                              {idx + 2}
-                            </td>
-                            <td className="border border-slate-300 px-3 py-2 font-mono text-slate-600">
-                              {idx + 1}
-                            </td>
-                            <td className="border border-slate-300 px-3 py-2 font-mono font-semibold text-slate-900">
-                              {m.month}
-                            </td>
-                            <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                              {m.personalPmd}
-                            </td>
-                            <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                              {m.groupPmd}
-                            </td>
-                            <td className="border border-slate-300 px-3 py-2 text-right font-mono font-semibold text-amber-700">
-                              {m.totalPoints.toFixed(1)}
-                            </td>
-                            <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                              {m.totalCustomers}
-                            </td>
-                            <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                              {m.totalProducts}
-                            </td>
-                            <td className="border border-slate-300 px-3 py-2 text-right font-mono font-semibold text-purple-700">
-                              {m.perHead.toFixed(1)}
-                            </td>
-                            <td className="border border-slate-300 px-3 py-2 text-right font-mono font-semibold text-emerald-700">
-                              ₹{Math.round(m.perHeadRevenue).toLocaleString("en-IN")}
-                            </td>
-                          </tr>
-                        ))}
-
-                        {reportData.individualReport.isMultiMonth && (
-                          <>
-                            <tr className="bg-slate-100 font-bold text-slate-900">
-                              <td className="border border-slate-300 bg-slate-200 px-2 py-2 text-center text-[10px] text-slate-500">
-                                {reportData.individualReport.months.length + 2}
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2" />
-                              <td className="border border-slate-300 px-3 py-2">
-                                Total
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                                {reportData.individualReport.summary.personalPmd}
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                                {reportData.individualReport.summary.groupPmd}
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono text-amber-800">
-                                {reportData.individualReport.summary.totalPoints.toFixed(
-                                  1,
-                                )}
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                                {
-                                  reportData.individualReport.summary
-                                    .totalCustomers
-                                }
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                                {
-                                  reportData.individualReport.summary
-                                    .totalProducts
-                                }
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono text-purple-800">
-                                {reportData.individualReport.summary.perHead.toFixed(
-                                  1,
-                                )}
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono text-emerald-800">
-                                ₹
-                                {Math.round(
-                                  reportData.individualReport.summary
-                                    .perHeadRevenue,
-                                ).toLocaleString("en-IN")}
-                              </td>
-                            </tr>
-                            <tr className="bg-blue-50 font-bold text-slate-900">
-                              <td className="border border-slate-300 bg-slate-200 px-2 py-2 text-center text-[10px] text-slate-500">
-                                {reportData.individualReport.months.length + 3}
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2" />
-                              <td className="border border-slate-300 px-3 py-2">
-                                Average ({reportData.individualReport.months.length}{" "}
-                                Months)
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                                {reportData.individualReport.averages.personalPmd.toFixed(
-                                  1,
-                                )}
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                                {reportData.individualReport.averages.groupPmd.toFixed(
-                                  1,
-                                )}
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono text-amber-800">
-                                {reportData.individualReport.averages.totalPoints.toFixed(
-                                  1,
-                                )}
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                                {reportData.individualReport.averages.totalCustomers.toFixed(
-                                  1,
-                                )}
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono">
-                                {reportData.individualReport.averages.totalProducts.toFixed(
-                                  1,
-                                )}
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono text-purple-800">
-                                {reportData.individualReport.averages.perHead.toFixed(
-                                  1,
-                                )}
-                              </td>
-                              <td className="border border-slate-300 px-3 py-2 text-right font-mono text-emerald-800">
-                                ₹
-                                {Math.round(
-                                  reportData.individualReport.averages
-                                    .perHeadRevenue,
-                                ).toLocaleString("en-IN")}
-                              </td>
-                            </tr>
-                          </>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Yearly Summary (for Lifetime) */}
               {preset === "all" &&
