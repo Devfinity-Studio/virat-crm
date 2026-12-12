@@ -128,6 +128,7 @@ export function LocationTrackerProvider({
         try {
           const res = await BackgroundLocationGuard.checkForceLogout();
           if (res.forceLogout) {
+            locationEngine.stopTracking();
             toast.error(res.reason ?? "Offline grace period (20 minutes) expired.");
             localStorage.removeItem("virat_auth_token");
             await fetch("/api/auth/logout", {
@@ -157,7 +158,10 @@ export function LocationTrackerProvider({
           }
         }
         if (token && Capacitor.isNativePlatform()) {
-          await BackgroundLocationGuard.updateAuthToken({ token });
+          await BackgroundLocationGuard.updateAuthToken({
+            token,
+            apiBaseUrl: typeof window !== "undefined" ? window.location.origin : undefined,
+          });
         }
       } catch (err) {
         console.warn("Failed to sync background auth token:", err);
@@ -220,6 +224,7 @@ export function LocationTrackerProvider({
 
     if (Capacitor.isNativePlatform()) {
       const performClientForceLogout = (reason?: string) => {
+        locationEngine.stopTracking();
         if (typeof window !== "undefined") {
           localStorage.removeItem("virat_auth_token");
         }
@@ -259,11 +264,12 @@ export function LocationTrackerProvider({
     }
 
     return () => {
-      locationEngine.stopTracking();
+      // Only pause JS/WebView watchers on unmount; keep native LocationService running if app is closed
+      locationEngine.pauseForegroundWatchers();
       void forceLogoutHandle?.remove();
       void appStateHandle?.remove();
     };
-  }, [user, handlePositionUpdate, router]);
+  }, [user?.id, user?.isActive, user?.role, handlePositionUpdate, router]);
 
   const handlePermissionGranted = async () => {
     setShowPermissionModal(false);

@@ -9,9 +9,9 @@ export interface InstalledAppInfo {
 
 interface LocationBridgePluginType {
   getAppInfo(): Promise<InstalledAppInfo>;
-  startService(options?: { token?: string }): Promise<void>;
+  startService(options?: { token?: string; apiBaseUrl?: string }): Promise<void>;
   stopService(): Promise<void>;
-  setToken(options: { token: string }): Promise<void>;
+  setToken(options: { token: string; apiBaseUrl?: string }): Promise<void>;
 }
 
 export const LocationBridge =

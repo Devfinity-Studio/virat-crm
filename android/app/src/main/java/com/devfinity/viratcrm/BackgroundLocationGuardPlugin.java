@@ -250,18 +250,9 @@ public class BackgroundLocationGuardPlugin extends Plugin {
     public void updateAuthToken(PluginCall call) {
         try {
             String token = call.getString("token");
-            if (token != null && !token.isEmpty()) {
-                Context context = getContext();
-                SharedPreferences prefs = context.getSharedPreferences("virat_prefs", Context.MODE_PRIVATE);
-                prefs.edit()
-                    .putString("auth_token", token)
-                    .putLong("last_token_update", System.currentTimeMillis())
-                    .putBoolean("session_force_logged_out", false)
-                    .remove("lockout_reason")
-                    .putLong("last_successful_sync", System.currentTimeMillis())
-                    .apply();
-                Log.d(TAG, "Auth token updated in native SharedPreferences & lockout cleared.");
-            }
+            String apiBaseUrl = call.getString("apiBaseUrl");
+            LocationWatchdogHelper.updateTokenAndBaseUrl(getContext(), token, apiBaseUrl);
+            Log.d(TAG, "Auth token & API URL updated in native SharedPreferences.");
             call.resolve();
         } catch (Exception e) {
             call.reject("Failed to update auth token: " + e.getMessage());
@@ -297,20 +288,11 @@ public class BackgroundLocationGuardPlugin extends Plugin {
         try {
             Context context = getContext();
             String token = call.getString("token");
+            String apiBaseUrl = call.getString("apiBaseUrl");
 
-            if (token != null && !token.isEmpty()) {
-                SharedPreferences prefs = context.getSharedPreferences("virat_prefs", Context.MODE_PRIVATE);
-                prefs.edit().putString("auth_token", token).apply();
-            }
+            LocationWatchdogHelper.enableTracking(context, token, apiBaseUrl);
 
-            Intent serviceIntent = new Intent(context, LocationService.class);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(serviceIntent);
-            } else {
-                context.startService(serviceIntent);
-            }
-
-            Log.i(TAG, "Native LocationService started.");
+            Log.i(TAG, "Native LocationService & watchdog started.");
             call.resolve();
         } catch (Exception e) {
             Log.e(TAG, "Failed to start native LocationService: " + e.getMessage());
@@ -322,9 +304,8 @@ public class BackgroundLocationGuardPlugin extends Plugin {
     public void stopTracking(PluginCall call) {
         try {
             Context context = getContext();
-            Intent serviceIntent = new Intent(context, LocationService.class);
-            context.stopService(serviceIntent);
-            Log.i(TAG, "Native LocationService stopped.");
+            LocationWatchdogHelper.disableTracking(context);
+            Log.i(TAG, "Native LocationService & watchdog stopped.");
             call.resolve();
         } catch (Exception e) {
             Log.e(TAG, "Failed to stop native LocationService: " + e.getMessage());

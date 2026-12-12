@@ -19,9 +19,9 @@ export interface BackgroundLocationGuardPluginType {
   requestStep1Permissions(): Promise<RequirementsStatus>;
   openAppSettings(): Promise<void>;
   requestUnrestrictedBattery(): Promise<void>;
-  updateAuthToken(options: { token: string }): Promise<void>;
+  updateAuthToken(options: { token: string; apiBaseUrl?: string }): Promise<void>;
   clearForceLogout(): Promise<void>;
-  startTracking(options?: { token?: string }): Promise<void>;
+  startTracking(options?: { token?: string; apiBaseUrl?: string }): Promise<void>;
   stopTracking(): Promise<void>;
   checkForceLogout(): Promise<ForceLogoutStatus>;
   flushShiftBatch(): Promise<{ ok: boolean }>;

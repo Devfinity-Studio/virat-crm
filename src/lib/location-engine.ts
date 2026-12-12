@@ -250,8 +250,12 @@ class LocationEngine {
         }
       }
 
+      const apiBaseUrl = typeof window !== "undefined" ? window.location.origin : undefined;
       try {
-        await LocationBridge.startService(token ? { token } : undefined);
+        await LocationBridge.startService({
+          ...(token ? { token } : {}),
+          ...(apiBaseUrl ? { apiBaseUrl } : {}),
+        });
       } catch (bridgeErr) {
         console.warn("LocationBridge startService warning:", bridgeErr);
       }
@@ -455,12 +459,24 @@ class LocationEngine {
   }
 
   /**
-   * Stop tracking engine.
+   * Pause WebView JS intervals & watchers without stopping the native Android
+   * foreground service (used during WebView teardown / React unmount so
+   * closed-app background tracking persists continuously).
    */
-  public stopTracking(): void {
+  public pauseForegroundWatchers(): void {
+    this.stopTracking({ stopNativeService: false });
+  }
+
+  /**
+   * Stop tracking engine. By default stops the native foreground service too
+   * (used for manual Sign Out and lockout). Pass `{ stopNativeService: false }`
+   * when only detaching WebView JS listeners.
+   */
+  public stopTracking(options?: { stopNativeService?: boolean }): void {
     this.isRunning = false;
 
-    if (this.isNative) {
+    const shouldStopNative = options?.stopNativeService ?? true;
+    if (this.isNative && shouldStopNative) {
       try {
         void LocationBridge.stopService();
       } catch (bridgeErr) {
