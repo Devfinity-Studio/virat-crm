@@ -373,7 +373,7 @@ public class BackgroundLocationGuardPlugin extends Plugin {
             JSObject ret = new JSObject();
             ret.put("name", "VBPL");
             ret.put("packageId", context.getPackageName());
-            ret.put("versionName", pInfo.versionName != null ? pInfo.versionName : "1.1.6");
+            ret.put("versionName", pInfo.versionName != null ? pInfo.versionName : "1.1.7");
             ret.put("versionCode", buildNumber);
             call.resolve(ret);
         } catch (Exception e) {
