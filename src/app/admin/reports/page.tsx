@@ -90,9 +90,15 @@ export default function ReportsPage() {
 function ReportsPageContent() {
   const searchParams = useSearchParams();
   const initialUserId = searchParams ? searchParams.get("userId") : null;
+  const initialTab = searchParams?.get("tab");
+  const initialPreview = searchParams?.get("preview");
 
   const [activeTab, setActiveTab] = useState<"overview" | "predictive" | "bps">(
-    initialUserId ? "overview" : "bps",
+    initialTab === "overview" || initialTab === "predictive" || initialTab === "bps"
+      ? initialTab
+      : initialUserId
+        ? "overview"
+        : "bps",
   );
   const [preset, setPreset] = useState<
     "today" | "7d" | "30d" | "quarter" | "year" | "all" | "month" | "range"
@@ -105,7 +111,9 @@ function ReportsPageContent() {
   >(initialUserId ? "individual" : "branch");
   const [branchId, setBranchId] = useState<number | null>(null);
   const [targetId, setTargetId] = useState<string | null>(initialUserId);
-  const [previewTab, setPreviewTab] = useState<"sales" | "location">("sales");
+  const [previewTab, setPreviewTab] = useState<"sales" | "location">(
+    initialPreview === "location" ? "location" : "sales",
+  );
 
   const { data: branches = [] } = api.inventory.getBranches.useQuery();
   const { data: availableMonths = [] } =
@@ -1205,7 +1213,7 @@ function ReportsPageContent() {
               <div
                 className={cn(
                   "overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-sm",
-                  scope === "individual" && "no-print",
+                  scope === "individual" && previewTab !== "location" && "no-print",
                 )}
               >
                 <style
@@ -1314,6 +1322,17 @@ function ReportsPageContent() {
                       <Download className="h-4 w-4" />
                       <span>Export Attendance PDF</span>
                     </button>
+                    {previewTab === "location" && (
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        disabled={!reportData?.attendance.length}
+                        className="flex items-center space-x-2 rounded-xl bg-slate-800 px-5 py-2 text-sm font-bold text-white transition-all hover:bg-slate-900 disabled:opacity-50"
+                      >
+                        <Printer className="h-4 w-4" />
+                        <span>Print Location Logs</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1428,7 +1447,7 @@ function ReportsPageContent() {
                         </tbody>
                       </table>
                     ) : (
-                      <div className="flex w-full flex-col gap-8">
+                      <div className="flex w-full flex-col gap-8 p-4">
                         {isLoading ? (
                           <div className="py-12 text-center text-gray-400">
                             Loading location logs...
@@ -1443,72 +1462,144 @@ function ReportsPageContent() {
                             reportData.attendance.reduce(
                               (acc, log) => {
                                 const userAcc =
-                                  acc[log.userName] ?? (acc[log.userName] = {});
+                                  acc[log.userName] ??
+                                  (acc[log.userName] = { dates: {}, logs: [] });
                                 const dateAcc =
-                                  userAcc[log.date] ?? (userAcc[log.date] = {});
-                                dateAcc[log.slab] =
-                                  log.locationName ??
-                                  `${parseFloat(String(log.latitude)).toFixed(4)}, ${parseFloat(String(log.longitude)).toFixed(4)}`;
+                                  userAcc.dates[log.date] ??
+                                  (userAcc.dates[log.date] = {});
+                                const entryText = `${log.locationName} (${parseFloat(String(log.latitude)).toFixed(4)}, ${parseFloat(String(log.longitude)).toFixed(4)}) @ ${log.timeIst ?? ""}`;
+                                dateAcc[log.slab] = dateAcc[log.slab]
+                                  ? `${dateAcc[log.slab]} | ${entryText}`
+                                  : entryText;
+                                userAcc.logs.push(log);
                                 return acc;
                               },
                               {} as Record<
                                 string,
-                                Record<string, Record<string, string>>
+                                {
+                                  dates: Record<string, Record<string, string>>;
+                                  logs: NonNullable<typeof reportData>["attendance"];
+                                }
                               >,
                             ),
-                          ).map(([employeeName, dates]) => (
+                          ).map(([employeeName, group]) => (
                             <div
                               key={employeeName}
-                              className="mb-8 break-inside-avoid overflow-hidden rounded-xl border border-gray-200"
+                              className="mb-4 break-inside-avoid overflow-hidden rounded-xl border border-gray-300"
                             >
-                              <div className="border-b border-gray-200 bg-gray-100 px-6 py-4 text-lg font-bold text-gray-900">
+                              <div className="border-b border-gray-300 bg-gray-100 px-6 py-3 text-base font-bold text-gray-900">
                                 Employee Name: {employeeName}
                               </div>
-                              <table className="w-full text-left">
-                                <thead className="bg-gray-50 text-xs font-bold tracking-wider text-gray-500 uppercase">
+                              <table className="w-full border-collapse text-left text-xs">
+                                <thead className="bg-gray-50 font-bold tracking-wider text-gray-600 uppercase">
                                   <tr>
-                                    <th className="border-b border-gray-200 px-6 py-4">
+                                    <th className="border-b border-gray-300 px-4 py-3">
                                       Date
                                     </th>
-                                    <th className="border-b border-gray-200 px-6 py-4">
-                                      8-10 am
+                                    <th className="border-b border-gray-300 px-4 py-3">
+                                      00:00–10:00 am
                                     </th>
-                                    <th className="border-b border-gray-200 px-6 py-4">
-                                      10-2 pm
+                                    <th className="border-b border-gray-300 px-4 py-3">
+                                      10:00–2:00 pm
                                     </th>
-                                    <th className="border-b border-gray-200 px-6 py-4">
-                                      2-6 pm
+                                    <th className="border-b border-gray-300 px-4 py-3">
+                                      2:00–6:00 pm
                                     </th>
-                                    <th className="border-b border-gray-200 px-6 py-4">
-                                      6-9 pm
+                                    <th className="border-b border-gray-300 px-4 py-3">
+                                      6:00–9:00 pm
+                                    </th>
+                                    <th className="border-b border-gray-300 px-4 py-3">
+                                      9:00–12:00 am
                                     </th>
                                   </tr>
                                 </thead>
-                                <tbody className="divide-y divide-gray-100">
-                                  {Object.entries(dates).map(
+                                <tbody className="divide-y divide-gray-200">
+                                  {Object.entries(group.dates).map(
                                     ([date, slabs]) => (
                                       <tr
                                         key={date}
                                         className="transition-colors hover:bg-gray-50/50"
                                       >
-                                        <td className="border-b border-gray-100 px-6 py-4 text-sm font-semibold text-gray-900">
+                                        <td className="px-4 py-3 font-semibold text-gray-900">
                                           {date}
                                         </td>
-                                        <td className="border-b border-gray-100 px-6 py-4 text-sm text-gray-600">
+                                        <td className="px-4 py-3 text-gray-700">
                                           {slabs["00:00-10:00"] ?? "-"}
                                         </td>
-                                        <td className="border-b border-gray-100 px-6 py-4 text-sm text-gray-600">
+                                        <td className="px-4 py-3 text-gray-700">
                                           {slabs["10:00-14:00"] ?? "-"}
                                         </td>
-                                        <td className="border-b border-gray-100 px-6 py-4 text-sm text-gray-600">
+                                        <td className="px-4 py-3 text-gray-700">
                                           {slabs["14:00-18:00"] ?? "-"}
                                         </td>
-                                        <td className="border-b border-gray-100 px-6 py-4 text-sm text-gray-600">
+                                        <td className="px-4 py-3 text-gray-700">
                                           {slabs["18:00-21:00"] ?? "-"}
+                                        </td>
+                                        <td className="px-4 py-3 text-gray-700">
+                                          {slabs["21:00-24:00"] ?? "-"}
                                         </td>
                                       </tr>
                                     ),
                                   )}
+                                </tbody>
+                              </table>
+
+                              {/* Detailed Chronological Checkpoints */}
+                              <div className="border-t border-gray-300 bg-slate-50 px-4 py-2 text-[11px] font-bold text-slate-600 uppercase">
+                                Chronological Neon Location Checkpoints
+                              </div>
+                              <table className="w-full border-collapse text-left text-xs">
+                                <thead className="bg-white font-semibold text-slate-500">
+                                  <tr>
+                                    <th className="border-y border-gray-200 px-4 py-2">
+                                      Date
+                                    </th>
+                                    <th className="border-y border-gray-200 px-4 py-2">
+                                      IST Time
+                                    </th>
+                                    <th className="border-y border-gray-200 px-4 py-2">
+                                      Interval
+                                    </th>
+                                    <th className="border-y border-gray-200 px-4 py-2">
+                                      Location Text
+                                    </th>
+                                    <th className="border-y border-gray-200 px-4 py-2 text-right">
+                                      Latitude
+                                    </th>
+                                    <th className="border-y border-gray-200 px-4 py-2 text-right">
+                                      Longitude
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-100">
+                                  {group.logs.map((l) => (
+                                    <tr key={l.id}>
+                                      <td className="px-4 py-2 font-mono text-slate-700">
+                                        {l.date}
+                                      </td>
+                                      <td className="px-4 py-2 font-mono font-semibold text-blue-700">
+                                        {l.timeIst ??
+                                          new Date(
+                                            l.recordedAt,
+                                          ).toLocaleTimeString("en-IN", {
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                          })}
+                                      </td>
+                                      <td className="px-4 py-2 font-mono text-slate-500">
+                                        {l.slab}
+                                      </td>
+                                      <td className="px-4 py-2 font-medium text-slate-900">
+                                        {l.locationName}
+                                      </td>
+                                      <td className="px-4 py-2 text-right font-mono text-slate-600">
+                                        {l.latitude}
+                                      </td>
+                                      <td className="px-4 py-2 text-right font-mono text-slate-600">
+                                        {l.longitude}
+                                      </td>
+                                    </tr>
+                                  ))}
                                 </tbody>
                               </table>
                             </div>

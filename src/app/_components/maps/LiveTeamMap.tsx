@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useMemo, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import type { LiveTeamViewItem } from "@/lib/redis";
 import dynamic from "next/dynamic";
 import "leaflet/dist/leaflet.css";
@@ -18,6 +19,8 @@ import {
   Calendar,
   ChevronRight,
   ShieldAlert,
+  FileText,
+  Route,
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 import type * as Leaflet from "leaflet";
@@ -51,6 +54,7 @@ const MapFlyTo = dynamic(() => import("./MapFlyTo"), { ssr: false });
 type FilterType = "ALL" | "ONLINE" | "BUFFERING" | "DISABLED" | "LOCKED";
 
 export default function LiveTeamMap() {
+  const router = useRouter();
   const [L, setL] = useState<typeof Leaflet | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [selectedCheckpointId, setSelectedCheckpointId] = useState<string | null>(null);
@@ -60,6 +64,36 @@ export default function LiveTeamMap() {
   const [selectedDate, setSelectedDate] = useState<string>(
     format(new Date(), "yyyy-MM-dd"),
   );
+  const [pinAddresses, setPinAddresses] = useState<Record<string, string>>({});
+  const [pinContextMenu, setPinContextMenu] = useState<{
+    emp: LiveTeamViewItem;
+    x: number;
+    y: number;
+  } | null>(null);
+
+  const fetchPinAddress = useCallback(
+    async (userId: string, lat: number, lng: number) => {
+      try {
+        const res = await fetch(
+          `/api/location/geocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`,
+        );
+        if (!res.ok) return;
+        const json = (await res.json()) as { address?: string };
+        if (json.address) {
+          setPinAddresses((prev) => ({ ...prev, [userId]: json.address! }));
+        }
+      } catch {
+        // fallback to coordinates
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const closeMenu = () => setPinContextMenu(null);
+    window.addEventListener("click", closeMenu);
+    return () => window.removeEventListener("click", closeMenu);
+  }, []);
 
   // Load Leaflet dynamically on mount
   useEffect(() => {
@@ -563,18 +597,54 @@ export default function LiveTeamMap() {
                       click: () => {
                         setSelectedUserId(emp.id);
                         setSelectedCheckpointId(null);
+                        setPinContextMenu(null);
+                        if (
+                          emp.tracking.lastLatitude !== null &&
+                          emp.tracking.lastLongitude !== null
+                        ) {
+                          void fetchPinAddress(
+                            emp.id,
+                            emp.tracking.lastLatitude,
+                            emp.tracking.lastLongitude,
+                          );
+                        }
+                      },
+                      contextmenu: (e) => {
+                        const orig = e.originalEvent as MouseEvent | undefined;
+                        orig?.preventDefault();
+                        orig?.stopPropagation();
+                        setPinContextMenu({
+                          emp,
+                          x: orig?.clientX ?? 200,
+                          y: orig?.clientY ?? 200,
+                        });
                       },
                     }}
                   >
                     <Popup>
-                      <div className="p-1 text-slate-900">
+                      <div className="min-w-[210px] p-1 text-slate-900">
                         <h4 className="text-sm font-bold">
                           {emp.firstName} {emp.lastName}
                         </h4>
                         <p className="text-xs text-slate-500 font-medium">
                           Code: {emp.employeeCode}
                         </p>
-                        <div className="mt-2 space-y-1 text-xs">
+                        <div className="mt-2 space-y-1.5 text-xs">
+                          <div className="flex items-start gap-1.5 rounded-lg bg-slate-50 p-1.5">
+                            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+                            <div>
+                              <div className="font-semibold text-slate-800">
+                                {pinAddresses[emp.id] ?? "Resolving location..."}
+                              </div>
+                              {emp.tracking.lastLatitude !== null &&
+                                emp.tracking.lastLongitude !== null && (
+                                  <div className="font-mono text-[10px] text-slate-500">
+                                    {emp.tracking.lastLatitude.toFixed(5)},{" "}
+                                    {emp.tracking.lastLongitude.toFixed(5)}
+                                  </div>
+                                )}
+                            </div>
+                          </div>
                           <div className="flex items-center gap-1.5">
                             <Clock className="h-3.5 w-3.5 text-slate-400" />
                             <span>
@@ -603,6 +673,31 @@ export default function LiveTeamMap() {
                               </span>
                             </div>
                           )}
+                        </div>
+                        <div className="mt-2.5 flex gap-1.5 border-t border-slate-100 pt-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              router.push(
+                                `/admin/reports?tab=overview&preview=location&userId=${emp.id}`,
+                              )
+                            }
+                            className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
+                          >
+                            <FileText className="h-3 w-3" />
+                            <span>Logs</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedUserId(emp.id);
+                              setSelectedCheckpointId(null);
+                            }}
+                            className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-blue-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
+                          >
+                            <Route className="h-3 w-3" />
+                            <span>Playback</span>
+                          </button>
                         </div>
                       </div>
                     </Popup>
@@ -782,6 +877,65 @@ export default function LiveTeamMap() {
           </div>
         )}
       </div>
+
+      {/* Right-Click Context Menu for Employee Pin */}
+      {pinContextMenu && (
+        <div
+          style={{
+            position: "fixed",
+            top: pinContextMenu.y,
+            left: pinContextMenu.x,
+          }}
+          onClick={(e) => e.stopPropagation()}
+          className="z-[9999] w-56 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+        >
+          <div className="border-b border-slate-100 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
+            {pinContextMenu.emp.firstName} {pinContextMenu.emp.lastName}
+            {pinContextMenu.emp.employeeCode && (
+              <span className="ml-1 font-mono text-[10px] text-slate-500">
+                ({pinContextMenu.emp.employeeCode})
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const uid = pinContextMenu.emp.id;
+              setPinContextMenu(null);
+              router.push(
+                `/admin/reports?tab=overview&preview=location&userId=${uid}`,
+              );
+            }}
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            <FileText className="h-3.5 w-3.5 text-blue-600" />
+            <span>View Location Logs</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const emp = pinContextMenu.emp;
+              setSelectedUserId(emp.id);
+              setSelectedCheckpointId(null);
+              setPinContextMenu(null);
+              if (
+                emp.tracking.lastLatitude !== null &&
+                emp.tracking.lastLongitude !== null
+              ) {
+                void fetchPinAddress(
+                  emp.id,
+                  emp.tracking.lastLatitude,
+                  emp.tracking.lastLongitude,
+                );
+              }
+            }}
+            className="flex w-full items-center gap-2 border-t border-slate-100 px-3 py-2.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            <Route className="h-3.5 w-3.5 text-emerald-600" />
+            <span>Route Playback</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

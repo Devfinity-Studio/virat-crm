@@ -25,6 +25,7 @@ import { getDateRange } from "@/server/lib/date";
 import { resolveReportTargetUsers } from "@/server/lib/reports";
 import { computeBpsMatrix } from "@/server/lib/services/bpsService";
 import { explodeSaleItemsToPhysicalSkus } from "@/server/lib/services/bomService";
+import { formatIstSlab, reverseGeocode } from "@/lib/geocoding";
 
 export const reportsRouter = createTRPCRouter({
   // Fetch users for selection (Admins & Devs see everyone, Managers see their team subtree, Employees see none)
@@ -133,7 +134,17 @@ export const reportsRouter = createTRPCRouter({
       if (targetUserIds.length === 0) {
         return {
           sales: [],
-          attendance: [],
+          attendance: [] as Array<{
+            id: string;
+            userName: string;
+            date: string;
+            timeIst: string;
+            slab: string;
+            latitude: string;
+            longitude: string;
+            locationName: string;
+            recordedAt: Date;
+          }>,
           yearlyStats: [],
           summary: {
             revenue: 0,
@@ -232,16 +243,13 @@ export const reportsRouter = createTRPCRouter({
         (r) => r.status !== "Rejected",
       );
 
-      // 3. Fetch Attendance/Visits
-      const attendanceData = await ctx.db
+      // 3. Fetch Attendance/Location Logs from Neon with real IST slabs & written address
+      const rawLocationLogs = await ctx.db
         .select({
           id: employeeLocations.id,
           userName: sql<string>`${users.firstName} || ' ' || ${users.lastName}`,
-          date: sql<string>`to_char(${employeeLocations.recordedAt}, 'YYYY-MM-DD')`,
-          slab: sql<string>`'Field Checkpoint'`,
-          latitude: sql<string>`(${employeeLocations.latitude})::text`,
-          longitude: sql<string>`(${employeeLocations.longitude})::text`,
-          locationName: sql<string>`'GPS Point'`,
+          latitude: employeeLocations.latitude,
+          longitude: employeeLocations.longitude,
           recordedAt: employeeLocations.recordedAt,
         })
         .from(employeeLocations)
@@ -252,7 +260,40 @@ export const reportsRouter = createTRPCRouter({
             gte(employeeLocations.recordedAt, start),
             lte(employeeLocations.recordedAt, end),
           ),
-        );
+        )
+        .orderBy(employeeLocations.recordedAt);
+
+      const coordAddressMap = new Map<string, string>();
+      for (const row of rawLocationLogs) {
+        const coordKey = `${Number(row.latitude).toFixed(4)},${Number(row.longitude).toFixed(4)}`;
+        if (!coordAddressMap.has(coordKey)) {
+          const addr = await reverseGeocode(
+            Number(row.latitude),
+            Number(row.longitude),
+          );
+          coordAddressMap.set(coordKey, addr);
+        }
+      }
+
+      const attendanceData = rawLocationLogs.map((row) => {
+        const { dateIst, timeIst, slab } = formatIstSlab(row.recordedAt);
+        const latNum = Number(row.latitude);
+        const lngNum = Number(row.longitude);
+        const coordKey = `${latNum.toFixed(4)},${lngNum.toFixed(4)}`;
+        return {
+          id: row.id,
+          userName: row.userName,
+          date: dateIst,
+          timeIst,
+          slab,
+          latitude: latNum.toFixed(5),
+          longitude: lngNum.toFixed(5),
+          locationName:
+            coordAddressMap.get(coordKey) ??
+            `${latNum.toFixed(4)}, ${lngNum.toFixed(4)}`,
+          recordedAt: row.recordedAt,
+        };
+      });
 
       // 4. Yearly Aggregation (for Lifetime reports)
       let yearlyStats: {
