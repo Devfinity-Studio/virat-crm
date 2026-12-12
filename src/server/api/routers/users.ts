@@ -101,6 +101,7 @@ export const usersRouter = createTRPCRouter({
         lastName: z.string().min(2),
         fatherName: z.string().optional(),
         email: z.string().email(),
+        phone: z.string().min(6).max(32).optional(),
         employeeCode: z.string().min(2).optional(),
         password: z.string().min(6),
         joiningDate: z.coerce.date().optional(),
@@ -196,6 +197,7 @@ export const usersRouter = createTRPCRouter({
           lastName: input.lastName.trim(),
           fatherName: input.fatherName?.trim() || null,
           email: normalizedEmail,
+          phone: input.phone?.trim() || null,
           passwordHash,
           requestedRole: input.role,
           joiningRole: input.joiningRole ?? input.role,
@@ -479,6 +481,7 @@ export const usersRouter = createTRPCRouter({
         firstName: z.string(),
         lastName: z.string(),
         email: z.string().email(),
+        phone: z.string().min(6).max(32).optional(),
         employeeCode: z.string().optional(),
         fatherName: z.string().optional(),
         joiningDate: z.date().optional(),
@@ -567,13 +570,18 @@ export const usersRouter = createTRPCRouter({
         branchId: input.branchId,
         managerIds: input.managerIds,
         employeeCode: input.employeeCode,
+        phone: input.phone,
         profilePhoto: input.profilePhoto,
         documents: input.documents,
         maxUsers: ctx.settings.maxUsers,
       });
 
       // Dispatch onboarding Email & SMS
-      const { sendEmailAlert } = await import("@/server/lib/communication");
+      const {
+        sendEmailAlert,
+        sendSMSAlert,
+        buildOnboardingSmsMessage,
+      } = await import("@/server/lib/communication");
       const appStoreLink = "https://apps.apple.com/app/virat-crm";
       const playStoreLink = "https://play.google.com/store/apps/details?id=com.virat.crm";
       const webPortalLink = "https://virat-crm.vercel.app";
@@ -603,9 +611,20 @@ export const usersRouter = createTRPCRouter({
           subject: "Welcome to Virat CRM - Your Login Credentials",
           html: emailContent
         });
-        
-        // Mock SMS Dispatch
-        console.log(`[SMS Gateway] Dispatched SMS to ${input.firstName}. Credentials sent.`);
+
+        if (input.phone?.trim()) {
+          const smsBody = buildOnboardingSmsMessage({
+            firstName: input.firstName,
+            employeeCode: finalEmployeeCode,
+            role: input.role,
+            playStoreUrl: playStoreLink,
+            webPortalUrl: webPortalLink,
+          });
+          await sendSMSAlert({
+            to: input.phone.trim(),
+            body: smsBody,
+          });
+        }
       } catch (err) {
         console.error("Failed to send onboarding notifications", err);
       }
@@ -768,6 +787,7 @@ export const usersRouter = createTRPCRouter({
           branchId: input.branchId ?? lockedReq.branchId,
           managerIds: input.managerIds ?? lockedReq.managerIds ?? [],
           employeeCode: input.employeeCode ?? lockedReq.requestedEmployeeCode,
+          phone: lockedReq.phone,
           profilePhoto: lockedReq.profilePhoto,
           documents: lockedReq.documents ?? [],
           maxUsers: ctx.settings.maxUsers,
@@ -797,7 +817,11 @@ export const usersRouter = createTRPCRouter({
         },
       }).catch(() => null);
 
-      const { sendEmailAlert } = await import("@/server/lib/communication");
+      const {
+        sendEmailAlert,
+        sendSMSAlert,
+        buildOnboardingSmsMessage,
+      } = await import("@/server/lib/communication");
       await sendEmailAlert({
         to: result.newUser.email,
         subject: "Virat CRM - Your Account Has Been Approved",
@@ -814,6 +838,16 @@ export const usersRouter = createTRPCRouter({
           </div>
         `,
       }).catch(() => null);
+      if (result.lockedReq.phone?.trim()) {
+        await sendSMSAlert({
+          to: result.lockedReq.phone.trim(),
+          body: buildOnboardingSmsMessage({
+            firstName: result.newUser.firstName,
+            employeeCode: result.finalEmployeeCode,
+            role: result.newUser.role,
+          }),
+        }).catch(() => null);
+      }
 
       return {
         success: true,

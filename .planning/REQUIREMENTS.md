@@ -122,4 +122,6 @@
 | IND-BPS-01  | 66  | [x]    |
 | IND-BPS-02  | 66  | [x]    |
 | BPS-ENTRY-01| 66  | [x]    |
+| ONB-SMS-01  | 67  | [x]    |
+| ONB-SMS-02  | 67  | [x]    |
 

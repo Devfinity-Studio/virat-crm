@@ -60,6 +60,7 @@ export default function SignupPage() {
     lastName: "",
     fatherName: "",
     email: "",
+    phone: "",
     password: "",
     role: "Employee",
     joiningRole: "Employee",
@@ -175,6 +176,7 @@ export default function SignupPage() {
       lastName: formData.lastName.trim(),
       fatherName: formData.fatherName.trim() || undefined,
       email: formData.email.trim(),
+      phone: formData.phone.trim() || undefined,
       password: formData.password,
       role: formData.role,
       joiningRole: formData.role,
@@ -309,7 +311,7 @@ export default function SignupPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                   <div className="space-y-1.5">
                     <Label>Email Address</Label>
                     <Input
@@ -319,6 +321,20 @@ export default function SignupPage() {
                         setFormData({ ...formData, email: e.target.value })
                       }
                       required
+                      className="bg-slate-50/50"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Phone Number (For SMS)</Label>
+                    <Input
+                      type="tel"
+                      placeholder="+91 9876543210"
+                      value={formData.phone}
+                      onChange={(e) =>
+                        setFormData({ ...formData, phone: e.target.value })
+                      }
+                      required
+                      minLength={6}
                       className="bg-slate-50/50"
                     />
                   </div>

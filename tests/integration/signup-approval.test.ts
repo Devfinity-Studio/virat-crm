@@ -61,7 +61,9 @@ vi.mock("@/server/lib/audit-logger", () => ({
 }));
 
 vi.mock("@/server/lib/communication", () => ({
-  sendEmailAlert: vi.fn(async () => undefined),
+  sendEmailAlert: vi.fn(async () => true),
+  sendSMSAlert: vi.fn(async () => true),
+  buildOnboardingSmsMessage: vi.fn(() => "Mock SMS"),
 }));
 
 function buildMockDb() {
