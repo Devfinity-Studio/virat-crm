@@ -155,3 +155,15 @@ Plans:
 
 - [x] 67-01-PLAN.md — Phone Persistence, Congratulations SMS Builder & Manager Play Store Link
 - [x] 67-02-PLAN.md — Phone Number Input in Admin Registration & Self-Signup
+
+### Phase 68: Live Map Pin Location/Context Menu & Neon Location Logs Report
+
+**Goal:** Show the employee's written/reverse-geocoded location text when clicking an employee pin in `LiveTeamMap`, add a right-click context menu on employee pins to jump directly to their Location Logs or Route Playback, fix `getReportData` and the Intelligence Reports `Location Logs` view so Neon `employee_locations` logs render with address/text, latitude/longitude, and IST timestamps across time intervals (and print cleanly), and verify/ensure reliable periodic Neon location log flushing.
+**Requirements**: MAP-LOC-01, MAP-LOC-02, LOC-LOG-01
+**Depends on:** Phase 67
+**Plans:** 2 plans
+
+Plans:
+
+- [x] 68-01-PLAN.md — Reverse Geocoding, 15-Min Neon Location Flush & IST Location Logs Query
+- [x] 68-02-PLAN.md — Live Map Pin Written Location, Right-Click Context Menu & Printable Location Logs

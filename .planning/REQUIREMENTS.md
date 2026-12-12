@@ -124,4 +124,7 @@
 | BPS-ENTRY-01| 66  | [x]    |
 | ONB-SMS-01  | 67  | [x]    |
 | ONB-SMS-02  | 67  | [x]    |
+| MAP-LOC-01  | 68  | [x]    |
+| MAP-LOC-02  | 68  | [x]    |
+| LOC-LOG-01  | 68  | [x]    |
 
