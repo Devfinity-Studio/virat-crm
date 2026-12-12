@@ -166,6 +166,7 @@ public final class GpsDeadmanHelper {
         prefs.edit()
                 .remove(KEY_AUTH_TOKEN)
                 .remove(KEY_GPS_DISABLED_AT_ELAPSED)
+                .putBoolean(LocationWatchdogHelper.KEY_TRACKING_ENABLED, false)
                 .putBoolean(KEY_FORCE_LOGOUT, true)
                 .putString(KEY_LOCKOUT_REASON, LOGOUT_REASON)
                 .apply();
@@ -179,9 +180,7 @@ public final class GpsDeadmanHelper {
             Log.w(TAG, "CookieManager wipe warning: " + e.getMessage());
         }
 
-        try {
-            context.stopService(new Intent(context, LocationService.class));
-        } catch (Exception ignored) {}
+        LocationWatchdogHelper.disableTracking(context);
 
         try {
             WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME);

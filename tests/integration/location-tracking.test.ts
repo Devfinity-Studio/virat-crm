@@ -1,5 +1,22 @@
 import "dotenv/config";
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+
+const { stopServiceMock } = vi.hoisted(() => ({
+  stopServiceMock: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("@/lib/version-checker", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/version-checker")>(
+    "@/lib/version-checker",
+  );
+  return {
+    ...actual,
+    LocationBridge: {
+      ...actual.LocationBridge,
+      stopService: stopServiceMock,
+    },
+  };
+});
 import {
   MAX_OFFLINE_GRACE_MS,
   getOfflineStartedAt,
@@ -13,6 +30,7 @@ import {
   clearAllStorage,
 } from "@/lib/offline-location-queue";
 import { computeAdjustedDelayMs } from "@/lib/background-location-guard";
+import { locationEngine } from "@/lib/location-engine";
 
 describe("Location Tracking System & Offline Buffer Engine", () => {
   beforeEach(() => {
@@ -151,6 +169,33 @@ describe("Location Tracking System & Offline Buffer Engine", () => {
 
       // Clamps to 0 when serverTime is already past nextSyncAt
       expect(computeAdjustedDelayMs(nextSyncAt, nextSyncAt + 5000, fastClientNow)).toBe(0);
+    });
+  });
+
+  describe("Native Service Persistence on App Close / WebView Unmount", () => {
+    it("pauseForegroundWatchers preserves native LocationService while stopTracking stops it", () => {
+      const engine = locationEngine as unknown as {
+        isNative: boolean;
+        isRunning: boolean;
+      };
+      const prevNative = engine.isNative;
+      stopServiceMock.mockClear();
+
+      try {
+        engine.isNative = true;
+        engine.isRunning = true;
+
+        locationEngine.pauseForegroundWatchers();
+        expect(engine.isRunning).toBe(false);
+        expect(stopServiceMock).not.toHaveBeenCalled();
+
+        engine.isRunning = true;
+        locationEngine.stopTracking();
+        expect(engine.isRunning).toBe(false);
+        expect(stopServiceMock).toHaveBeenCalledTimes(1);
+      } finally {
+        engine.isNative = prevNative;
+      }
     });
   });
 });

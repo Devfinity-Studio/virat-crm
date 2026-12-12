@@ -72,7 +72,10 @@ function LoginContent() {
           localStorage.setItem("virat_auth_token", data.token);
           if (Capacitor.isNativePlatform()) {
             try {
-              await BackgroundLocationGuard.updateAuthToken({ token: data.token });
+              await BackgroundLocationGuard.updateAuthToken({
+                token: data.token,
+                apiBaseUrl: typeof window !== "undefined" ? window.location.origin : undefined,
+              });
             } catch (e) {
               console.warn("Failed to sync auth token to native layer:", e);
             }

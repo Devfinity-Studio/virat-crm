@@ -22,13 +22,12 @@ public class BootReceiver extends BroadcastReceiver {
             String action = intent.getAction();
 
             if (Intent.ACTION_BOOT_COMPLETED.equals(action) ||
-                "android.intent.action.QUICKBOOT_POWERON".equals(action)) {
+                "android.intent.action.QUICKBOOT_POWERON".equals(action) ||
+                Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
 
-                SharedPreferences prefs = context.getSharedPreferences(GpsDeadmanHelper.PREFS_NAME, Context.MODE_PRIVATE);
-                String token = prefs.getString(GpsDeadmanHelper.KEY_AUTH_TOKEN, null);
-
-                if (token != null && !token.isEmpty()) {
+                if (LocationWatchdogHelper.isTrackingActive(context)) {
                     // elapsedRealtime resets on reboot: if GPS was off prior to reboot and is still off, force logout cleanly
+                    SharedPreferences prefs = context.getSharedPreferences(GpsDeadmanHelper.PREFS_NAME, Context.MODE_PRIVATE);
                     long previousDisabledAt = prefs.getLong(GpsDeadmanHelper.KEY_GPS_DISABLED_AT_ELAPSED, 0L);
                     if (previousDisabledAt > 0L && !GpsDeadmanHelper.isLocationEnabled(context)) {
                         Log.w(TAG, "Device rebooted while GPS remained disabled. Enforcing dead-man logout.");
@@ -38,15 +37,13 @@ public class BootReceiver extends BroadcastReceiver {
 
                     GpsDeadmanHelper.clearPendingDeadmanSwitch(context);
 
-                    Log.i(TAG, "Device rebooted with active shift. Resuming LocationService...");
-                    Intent serviceIntent = new Intent(context, LocationService.class);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        context.startForegroundService(serviceIntent);
-                    } else {
-                        context.startService(serviceIntent);
-                    }
+                    Log.i(TAG, "Device rebooted/updated with active shift. Resuming LocationService & Watchdog...");
+                    LocationWatchdogHelper.scheduleNextWatchdogAlarm(context, LocationWatchdogHelper.WATCHDOG_INTERVAL_MS);
+                    LocationWatchdogHelper.schedulePeriodicWorker(context);
+                    LocationWatchdogHelper.enqueueImmediateRestartWork(context);
+                    LocationWatchdogHelper.startLocationServiceSafely(context);
                 } else {
-                    Log.i(TAG, "Device rebooted with no active session. LocationService not restarted.");
+                    Log.i(TAG, "Device rebooted/updated with no active session. LocationService not restarted.");
                 }
             }
         } catch (Exception e) {
