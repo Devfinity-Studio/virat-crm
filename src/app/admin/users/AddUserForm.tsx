@@ -34,6 +34,7 @@ export function AddUserForm({ onSuccess }: { onSuccess: () => void }) {
     lastName: "",
     fatherName: "",
     email: "",
+    phone: "",
     password: "",
     role: "Employee",
     joiningRole: "Employee",
@@ -126,6 +127,7 @@ export function AddUserForm({ onSuccess }: { onSuccess: () => void }) {
 
     mutation.mutate({
       ...formData,
+      phone: formData.phone.trim() || undefined,
       password: employeeType === "new" ? "ViratEmployee" : formData.password,
       branchId: formData.branchId,
       joiningDate: formData.joiningDate ? new Date(formData.joiningDate) : undefined,
@@ -219,7 +221,7 @@ export function AddUserForm({ onSuccess }: { onSuccess: () => void }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div className="space-y-2">
                   <Label>Email Address</Label>
                   <Input
@@ -227,6 +229,18 @@ export function AddUserForm({ onSuccess }: { onSuccess: () => void }) {
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     required
+                    className="bg-slate-50/50"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Phone Number (For SMS)</Label>
+                  <Input
+                    type="tel"
+                    placeholder="+91 9876543210"
+                    value={formData.phone}
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    required
+                    minLength={6}
                     className="bg-slate-50/50"
                   />
                 </div>

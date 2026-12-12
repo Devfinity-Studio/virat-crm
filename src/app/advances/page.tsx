@@ -256,11 +256,21 @@ export default function AdvancesDashboard() {
               <div className="relative w-full md:w-80">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <Input
-                  placeholder="Search by Invoice, Customer, Item..."
+                  placeholder="Search Invoice, Customer, Employee, Item..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="rounded-2xl pl-10 border-slate-200 bg-white shadow-sm focus-visible:ring-primary"
+                  className="rounded-2xl pl-10 pr-9 border-slate-200 bg-white shadow-sm focus-visible:ring-primary"
                 />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    aria-label="Clear search"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             </div>
 

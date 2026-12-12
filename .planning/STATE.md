@@ -1,12 +1,12 @@
 ---
 gsd_state_version: 1.0
 milestone: v11
-current_phase: 66
-current_phase_name: Individual BPS Reporting Format & Admin Add BPS Entry Form
+current_phase: 67
+current_phase_name: Employee Phone Number Registration & Onboarding Congratulations SMS
 status: complete
-last_updated: "2026-12-08T06:43:00.000Z"
-last_activity: 2026-12-08
-last_activity_desc: "Executed & verified Phase 66: Individual BPS Reporting Format & Admin Add BPS Entry Form"
+last_updated: "2026-12-12T06:27:00.000Z"
+last_activity: 2026-12-12
+last_activity_desc: "Executed & verified Phase 67: Employee Phone Number Registration & Onboarding Congratulations SMS"
 state_head: e3563e770767bf4809c9390f79ec5e411a13ca47
 progress:
   completed_phases: 0
@@ -42,3 +42,4 @@ Last activity: 2026-12-07 — Executed Phase 64 (Waves 1–2) via Gravitas + GSD
 - Phase 64 added: Employee & E-Code Bulk Seeding from SRs Excel Workbook (parse `SRs ` sheet from `.xlsx` to seed real employee names, E-Codes, hierarchy, and bcrypt-hashed `EMP001` password without fabricated entries)
 - Phase 65 added: Live Intelligence Reports, BPS Matrix & Dynamic Sales/Replacement/Advance Calculations (fix Performance Overview & KPI cards to calculate live DB data, move Branch Performance ahead, wire BPS Matrix / SRs Breakdown / BOM Stock Recon, and reflect new sales, replacements, and advances dynamically)
 - Phase 66 added: Individual BPS Reporting Format & Admin Add BPS Entry Form (display Individual reports in exact Excel BPS/SRs format with product-by-product breakdown & ratios, and add an Admin Add BPS Entry form with live auto-calculated fields that persists to the selected month/date and updates all totals)
+- Phase 67 added: Employee Phone Number Registration & Onboarding Congratulations SMS (add phone number field on employee registration, send congratulations SMS with new E-Code, and include Google Play Store app link + login instructions when registered as Manager)

@@ -28,6 +28,7 @@ export const signupRequests = createTable(
     lastName: varchar("last_name", { length: 256 }).notNull(),
     fatherName: varchar("father_name", { length: 256 }),
     email: varchar("email", { length: 256 }).notNull(),
+    phone: varchar("phone", { length: 32 }),
     passwordHash: varchar("password_hash", { length: 256 }).notNull(),
     requestedRole: varchar("requested_role", { length: 64 })
       .default("Employee")

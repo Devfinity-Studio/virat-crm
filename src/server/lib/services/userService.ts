@@ -141,6 +141,7 @@ export interface ProvisionEmployeeParams {
   branchId: number;
   managerIds?: string[];
   employeeCode?: string | null;
+  phone?: string | null;
   profilePhoto?: string | null;
   documents?: Array<{
     name: string;
@@ -246,6 +247,7 @@ export async function provisionEmployeeUser(
       ...(dobString ? { dob: dobString } : {}),
       bloodGroup: params.bloodGroup ?? "O+",
       branchId: params.branchId,
+      phone: params.phone?.trim() || null,
       profilePhoto: params.profilePhoto ?? null,
       employeeCode: finalEmployeeCode,
       isActive: true,

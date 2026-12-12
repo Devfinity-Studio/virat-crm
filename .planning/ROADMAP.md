@@ -143,3 +143,15 @@ Plans:
 
 - [x] 66-01-PLAN.md — Individual BPS Breakdown Query & Admin `createBpsEntry` Backend Mutation
 - [x] 66-02-PLAN.md — Individual BPS Overview Panel & Admin Auto-Calculating Add BPS Entry Form
+
+### Phase 67: Employee Phone Number Registration & Onboarding Congratulations SMS
+
+**Goal:** Add a phone number field to employee registration (both Admin `AddUserForm` and `/signup` + pending approval), persist `phone` on `users` / `signup_requests`, and send a congratulations SMS containing their new Employee Code after successful registration—including the Google Play Store app download link and login instructions whenever the employee is registered as a `Manager`.
+**Requirements**: ONB-SMS-01, ONB-SMS-02
+**Depends on:** Phase 66
+**Plans:** 2 plans
+
+Plans:
+
+- [x] 67-01-PLAN.md — Phone Persistence, Congratulations SMS Builder & Manager Play Store Link
+- [x] 67-02-PLAN.md — Phone Number Input in Admin Registration & Self-Signup

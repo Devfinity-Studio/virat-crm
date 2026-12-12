@@ -13,6 +13,8 @@ import {
   saleAssignments,
   userManagers,
   products,
+  users,
+  branches,
 } from "@/server/db/schema";
 import { eq, sql, and, desc, exists, or, ilike } from "drizzle-orm";
 import { sendNotificationToUser } from "@/server/lib/push";
@@ -713,24 +715,84 @@ export const salesRouter = createTRPCRouter({
       const currentUser = ctx.dbUser;
       const limit = input?.limit ?? 20;
       const cursor = input?.cursor;
-      const search = input?.search;
+      const search = input?.search?.trim();
+      const pattern = search ? `%${search}%` : "";
 
       let items;
 
       const searchCondition = search
         ? or(
-            ilike(sales.transactionNumber, `%${search}%`),
-            ilike(sales.customerName, `%${search}%`),
-            ilike(sales.orderNumber, `%${search}%`),
+            ilike(sales.transactionNumber, pattern),
+            ilike(sales.customerName, pattern),
+            ilike(sales.orderNumber, pattern),
+            ilike(sales.cmrId, pattern),
+            ilike(sales.tmNo, pattern),
+            ilike(sales.oldAdvanceOrderNumber, pattern),
+            ilike(sales.city, pattern),
+            ilike(sales.area, pattern),
             exists(
               ctx.db
-                .select()
+                .select({ id: saleItems.id })
                 .from(saleItems)
                 .innerJoin(products, eq(saleItems.productId, products.id))
                 .where(
                   and(
                     eq(saleItems.saleId, sales.id),
-                    ilike(products.name, `%${search}%`),
+                    or(
+                      ilike(products.name, pattern),
+                      ilike(products.sku, pattern),
+                    ),
+                  ),
+                ),
+            ),
+            exists(
+              ctx.db
+                .select({ id: users.id })
+                .from(users)
+                .where(
+                  and(
+                    or(
+                      eq(users.id, sales.userId),
+                      eq(users.id, sales.managerId),
+                    ),
+                    or(
+                      ilike(
+                        sql`${users.firstName} || ' ' || ${users.lastName}`,
+                        pattern,
+                      ),
+                      ilike(users.firstName, pattern),
+                      ilike(users.lastName, pattern),
+                      ilike(users.employeeCode, pattern),
+                    ),
+                  ),
+                ),
+            ),
+            exists(
+              ctx.db
+                .select({ saleId: saleAssignments.saleId })
+                .from(saleAssignments)
+                .innerJoin(users, eq(saleAssignments.userId, users.id))
+                .where(
+                  and(
+                    eq(saleAssignments.saleId, sales.id),
+                    or(
+                      ilike(
+                        sql`${users.firstName} || ' ' || ${users.lastName}`,
+                        pattern,
+                      ),
+                      ilike(users.employeeCode, pattern),
+                    ),
+                  ),
+                ),
+            ),
+            exists(
+              ctx.db
+                .select({ id: branches.id })
+                .from(branches)
+                .where(
+                  and(
+                    eq(branches.id, sales.branchId),
+                    ilike(branches.name, pattern),
                   ),
                 ),
             ),
