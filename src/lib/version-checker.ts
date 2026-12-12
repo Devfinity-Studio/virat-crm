@@ -32,6 +32,7 @@ export interface AppVersionPolicy {
 export interface VersionCheckResult {
   isNative: boolean;
   isOutdated: boolean;
+  isLatest: boolean;
   installedVersionName: string;
   installedVersionCode: number;
   policy: AppVersionPolicy;
@@ -40,8 +41,8 @@ export interface VersionCheckResult {
 export const DEFAULT_VERSION_POLICY: AppVersionPolicy = {
   minVersionCode: 1,
   minVersionName: "1.1.0",
-  latestVersionCode: 5,
-  latestVersionName: "1.1.1",
+  latestVersionCode: 11,
+  latestVersionName: "1.1.7",
   forceUpdate: false,
   playStoreUrl:
     "https://play.google.com/store/apps/details?id=com.devfinity.viratcrm",
@@ -59,6 +60,7 @@ export async function checkAppVersion(): Promise<VersionCheckResult> {
     return {
       isNative: false,
       isOutdated: false,
+      isLatest: true,
       installedVersionName: "web",
       installedVersionCode: 999999,
       policy: DEFAULT_VERSION_POLICY,
@@ -82,11 +84,13 @@ export async function checkAppVersion(): Promise<VersionCheckResult> {
     const info = await LocationBridge.getAppInfo();
     const installedCode = Number(info.versionCode) || 3;
     const isOutdated = Boolean(policy.forceUpdate) && installedCode < policy.minVersionCode;
+    const isLatest = installedCode >= policy.latestVersionCode;
 
     return {
       isNative: true,
       isOutdated,
-      installedVersionName: info.versionName ?? "1.1.1",
+      isLatest,
+      installedVersionName: info.versionName ?? "1.1.7",
       installedVersionCode: installedCode,
       policy,
     };
@@ -97,6 +101,7 @@ export async function checkAppVersion(): Promise<VersionCheckResult> {
     return {
       isNative: true,
       isOutdated: Boolean(policy.forceUpdate),
+      isLatest: 3 >= policy.latestVersionCode,
       installedVersionName: "1.0.2",
       installedVersionCode: 3,
       policy,
