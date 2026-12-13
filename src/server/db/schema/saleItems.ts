@@ -22,6 +22,10 @@ export const saleItems = createTable("sale_item", {
   productId: integer("product_id")
     .references(() => products.id)
     .notNull(),
+  productName: varchar("product_name", { length: 256 }),
+  brand: varchar("brand", { length: 256 }),
+  unit: varchar("unit", { length: 100 }),
+  hsnCode: varchar("hsn_code", { length: 50 }),
   quantity: integer("quantity").notNull().default(1),
   rate: numeric("rate", { precision: 12, scale: 2 }).notNull().default("0"),
   totalAmount: numeric("total_amount", { precision: 12, scale: 2 }).notNull().default("0"),

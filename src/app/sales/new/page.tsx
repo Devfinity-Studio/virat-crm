@@ -27,6 +27,14 @@ import { FileUploader } from "@/app/_components/ui/FileUploader";
 import { MultiSelectInput } from "@/app/_components/ui/MultiSelectInput";
 import { usePincodeLookup } from "@/hooks/usePincodeLookup";
 import { QuickAddProductModal } from "@/app/_components/inventory/QuickAddProductModal";
+import {
+  SaleItemsTable,
+  applySaleItemFieldUpdate,
+  createEmptySaleItem,
+  serializeSaleItemsForApi,
+  type SaleItemDraft,
+  type SaleItemEditableField,
+} from "@/app/_components/sales/SaleItemsTable";
 
 export default function NewSale() {
   const router = useRouter();
@@ -241,16 +249,8 @@ export default function NewSale() {
   }, [customerId, customers]);
 
   // Product grids
-  const [saleItems, setSaleItems] = useState([
-    {
-      id: Date.now(),
-      productId: "",
-      quantity: "1",
-      rate: "",
-      amount: "",
-      ptsPerQty: "",
-      totalPts: "",
-    },
+  const [saleItems, setSaleItems] = useState<SaleItemDraft[]>([
+    createEmptySaleItem(Date.now()),
   ]);
 
   const [freeItems, setFreeItems] = useState([
@@ -296,15 +296,7 @@ export default function NewSale() {
     }
 
     // Combine items
-    const validSaleItems = saleItems
-      .filter((i) => i.productId && i.quantity)
-      .map((i) => ({
-        productId: parseInt(i.productId),
-        quantity: parseInt(i.quantity),
-        isFree: false,
-        ptsPerQty: i.ptsPerQty,
-        totalPts: i.totalPts,
-      }));
+    const validSaleItems = serializeSaleItemsForApi(saleItems);
 
     const validFreeItems = freeItems
       .filter((i) => i.productId && i.freeQty)
@@ -313,6 +305,7 @@ export default function NewSale() {
         quantity: parseInt(i.freeQty),
         isFree: true,
         offerNumber: i.offerNumber,
+        productName: i.freeProduct?.trim() || undefined,
       }));
 
     const allItems = [...validSaleItems, ...validFreeItems];
@@ -439,17 +432,7 @@ export default function NewSale() {
     setLandLineNo("");
     setDob("");
     setMarriageDate("");
-    setSaleItems([
-      {
-        id: Date.now(),
-        productId: "",
-        quantity: "1",
-        rate: "",
-        amount: "",
-        ptsPerQty: "",
-        totalPts: "",
-      },
-    ]);
+    setSaleItems([createEmptySaleItem(Date.now())]);
     setFreeItems([
       {
         id: Date.now() + 1,
@@ -462,7 +445,11 @@ export default function NewSale() {
     setInvoiceAmount("");
   };
 
-  const updateSaleItem = (id: number, field: string, value: string) => {
+  const updateSaleItem = (
+    id: number,
+    field: SaleItemEditableField,
+    value: string,
+  ) => {
     // Quick Add Trigger from select option
     if (field === "productId" && value === "__NEW__") {
       setActiveRowIdForProductAdd(id);
@@ -470,37 +457,22 @@ export default function NewSale() {
       return;
     }
 
-    setSaleItems(
-      saleItems.map((item) => {
-        if (item.id !== id) return item;
-        const updated = { ...item, [field]: value };
+    setSaleItems((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? applySaleItemFieldUpdate(item, field, value, products)
+          : item,
+      ),
+    );
+  };
 
-        // Auto-populate from product if productId changes
-        if (field === "productId") {
-          const prod = products.find((p) => p.id === parseInt(value, 10));
-          if (prod) {
-            updated.rate = prod.price?.toString() || "0";
-            updated.ptsPerQty = prod.pointsPerQty?.toString() || "0";
-          }
-        }
-
-        const qty = parseFloat(updated.quantity) || 0;
-        const rate = parseFloat(updated.rate) || 0;
-        const pts = parseFloat(updated.ptsPerQty) || 0;
-
-        if (field === "quantity" || field === "rate" || field === "productId") {
-          updated.amount = (qty * rate).toFixed(2);
-        }
-        if (
-          field === "quantity" ||
-          field === "ptsPerQty" ||
-          field === "productId"
-        ) {
-          updated.totalPts = (qty * pts).toFixed(2);
-        }
-
-        return updated;
-      }),
+  const resetSaleItem = (id: number) => {
+    setSaleItems((prev) =>
+      prev.map((item) =>
+        item.id === id && item.productId
+          ? applySaleItemFieldUpdate(item, "productId", item.productId, products)
+          : item,
+      ),
     );
   };
 
@@ -509,7 +481,12 @@ export default function NewSale() {
     name: string;
     sku: string;
     price: string;
+    brand?: string | null;
+    category?: string | null;
+    unitLabel?: string | null;
+    hsnCode?: string | null;
   }) => {
+    const unitDefault = newProduct.unitLabel || newProduct.category || "Unit";
     if (activeRowIdForProductAdd) {
       setSaleItems((prev) =>
         prev.map((item) => {
@@ -519,6 +496,10 @@ export default function NewSale() {
           return {
             ...item,
             productId: newProduct.id.toString(),
+            productName: newProduct.name,
+            brand: newProduct.brand ?? "",
+            unit: unitDefault,
+            hsnCode: newProduct.hsnCode ?? "",
             rate: newProduct.price,
             amount: (qty * rate).toFixed(2),
           };
@@ -529,9 +510,12 @@ export default function NewSale() {
       setSaleItems((prev) => [
         ...prev.filter((i) => i.productId),
         {
-          id: Date.now(),
+          ...createEmptySaleItem(Date.now()),
           productId: newProduct.id.toString(),
-          quantity: "1",
+          productName: newProduct.name,
+          brand: newProduct.brand ?? "",
+          unit: unitDefault,
+          hsnCode: newProduct.hsnCode ?? "",
           rate: newProduct.price,
           amount: (1 * rate).toFixed(2),
           ptsPerQty: "0",
@@ -1080,195 +1064,39 @@ export default function NewSale() {
             </Card>
 
             {/* Sale Products Card */}
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle>
-                  Sale Products <span className="text-red-500">*</span>
-                </CardTitle>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setActiveRowIdForProductAdd(
-                        saleItems[saleItems.length - 1]?.id ?? null,
-                      );
-                      setIsQuickAddOpen(true);
-                    }}
-                    className="border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100 font-semibold"
-                  >
-                    <PackagePlus className="w-4 h-4 mr-1 text-blue-600" /> + Add
-                    New Product
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setSaleItems([
-                        {
-                          id: Date.now(),
-                          productId: "",
-                          quantity: "1",
-                          rate: "",
-                          amount: "",
-                          ptsPerQty: "",
-                          totalPts: "",
-                        },
-                      ])
-                    }
-                  >
-                    <X className="w-4 h-4 mr-1 text-red-500" /> Clear
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      setSaleItems([
-                        ...saleItems,
-                        {
-                          id: Date.now(),
-                          productId: "",
-                          quantity: "1",
-                          rate: "",
-                          amount: "",
-                          ptsPerQty: "",
-                          totalPts: "",
-                        },
-                      ])
-                    }
-                  >
-                    <Plus className="w-4 h-4 mr-1 text-green-500" /> Add Row
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent className="overflow-x-auto">
-                <table className="w-full text-sm text-left border-collapse">
-                  <thead className="bg-muted text-muted-foreground">
-                    <tr>
-                      <th className="font-medium p-3 w-12 text-center rounded-tl-md">
-                        Sl
-                      </th>
-                      <th className="font-medium p-3">Main Product</th>
-                      <th className="font-medium p-3 w-28">Brand</th>
-                      <th className="font-medium p-3 w-24">Unit</th>
-                      <th className="font-medium p-3 w-28 text-right">Qty</th>
-                      <th className="font-medium p-3 w-32 text-right">Rate</th>
-                      <th className="font-medium p-3 w-32 text-right">Amount</th>
-                      <th className="font-medium p-3 w-28 text-right rounded-tr-md">
-                        TotalPts
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {saleItems.map((item: any, idx: number) => {
-                      const matchedProd = products.find(
-                        (p: any) => p.id === parseInt(item.productId, 10),
-                      );
-                      return (
-                        <tr key={item.id} className="border-b">
-                          <td className="p-2 text-center font-medium">
-                            {idx + 1}
-                          </td>
-                          <td className="p-2">
-                            <select
-                              value={item.productId}
-                              onChange={(e) =>
-                                updateSaleItem(
-                                  item.id,
-                                  "productId",
-                                  e.target.value,
-                                )
-                              }
-                              className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring font-medium"
-                            >
-                              <option value="">Select Product...</option>
-                              {products.map((p: any) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.name} (₹{p.price})
-                                </option>
-                              ))}
-                              <option
-                                value="__NEW__"
-                                className="font-bold text-blue-600"
-                              >
-                                + Add New Product...
-                              </option>
-                            </select>
-                          </td>
-                          <td className="p-2">
-                            <Input
-                              disabled
-                              value={matchedProd?.brand || "-"}
-                              className="h-9 bg-muted/50 text-xs text-slate-600"
-                            />
-                          </td>
-                          <td className="p-2">
-                            <Input
-                              disabled
-                              value={matchedProd?.category || "Unit"}
-                              className="h-9 bg-muted/50 text-xs text-center text-slate-600"
-                            />
-                          </td>
-                          <td className="p-2">
-                            <Input
-                              type="number"
-                              min="1"
-                              value={item.quantity}
-                              onChange={(e) =>
-                                updateSaleItem(
-                                  item.id,
-                                  "quantity",
-                                  e.target.value,
-                                )
-                              }
-                              className="h-9 text-right"
-                            />
-                          </td>
-                          <td className="p-2">
-                            <Input
-                              value={item.rate}
-                              onChange={(e) =>
-                                updateSaleItem(item.id, "rate", e.target.value)
-                              }
-                              className="h-9 text-right font-medium"
-                            />
-                          </td>
-                          <td className="p-2">
-                            <Input
-                              value={item.amount}
-                              onChange={(e) =>
-                                updateSaleItem(
-                                  item.id,
-                                  "amount",
-                                  e.target.value,
-                                )
-                              }
-                              className="h-9 text-right font-bold text-slate-900"
-                            />
-                          </td>
-                          <td className="p-2">
-                            <Input
-                              value={item.totalPts}
-                              onChange={(e) =>
-                                updateSaleItem(
-                                  item.id,
-                                  "totalPts",
-                                  e.target.value,
-                                )
-                              }
-                              className="h-9 text-right"
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </CardContent>
-            </Card>
+            <SaleItemsTable
+              saleItems={saleItems}
+              products={products}
+              onUpdateItem={updateSaleItem}
+              onResetItem={resetSaleItem}
+              onRemoveItem={(id) => {
+                if (saleItems.length > 1) {
+                  setSaleItems(saleItems.filter((item) => item.id !== id));
+                }
+              }}
+              onClear={() => setSaleItems([createEmptySaleItem(Date.now())])}
+              onAddRow={() =>
+                setSaleItems([...saleItems, createEmptySaleItem(Date.now())])
+              }
+              allowQuickAdd
+              headerActions={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setActiveRowIdForProductAdd(
+                      saleItems[saleItems.length - 1]?.id ?? null,
+                    );
+                    setIsQuickAddOpen(true);
+                  }}
+                  className="border-blue-200 bg-blue-50/70 font-semibold text-blue-700 hover:bg-blue-100"
+                >
+                  <PackagePlus className="mr-1 h-4 w-4 text-blue-600" /> + Add New
+                  Product
+                </Button>
+              }
+            />
 
             {/* Free Products Card */}
             <Card>

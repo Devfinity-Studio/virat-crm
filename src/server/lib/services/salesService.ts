@@ -3,9 +3,121 @@ import { inventory, productComponents, products } from "@/server/db/schema";
 import { checkAndNotifyLowStock } from "@/server/lib/alerts";
 import {
   explodeSaleItemsToPhysicalSkus,
+  resolvePricingTier,
   type BomComponentEntry,
   type PhysicalSkuDemand,
 } from "./bomService";
+
+export interface SaleItemOverrideInput {
+  productId: number;
+  quantity: number;
+  isFree?: boolean;
+  pricingTier?: "single" | "disc" | "bulk" | "free";
+  ptsPerQty?: string;
+  totalPts?: string;
+  offerNumber?: string;
+  rate?: string;
+  totalAmount?: string;
+  productName?: string;
+  brand?: string;
+  unit?: string;
+  hsnCode?: string;
+}
+
+export interface ProductCatalogSnapshot {
+  name?: string | null;
+  brand?: string | null;
+  unitLabel?: string | null;
+  category?: string | null;
+  hsnCode?: string | null;
+  price?: string | number | null;
+  discPrice?: string | number | null;
+  bulkPrice?: string | number | null;
+}
+
+function normalizeTextOverride(
+  overrideValue: string | undefined,
+  catalogDefault: string | null | undefined,
+): string | null {
+  if (overrideValue === undefined) return null;
+  const trimmed = overrideValue.trim();
+  if (!trimmed) return null;
+  const baseline = (catalogDefault ?? "").trim();
+  return trimmed !== baseline ? trimmed : null;
+}
+
+function normalizeOptionalNumericString(
+  val: string | undefined,
+): string | undefined {
+  if (val === undefined) return undefined;
+  const trimmed = val.trim();
+  if (!trimmed) return undefined;
+  const num = Number(trimmed);
+  return Number.isFinite(num) ? trimmed : undefined;
+}
+
+/**
+ * Resolves a sale item row for persistence, preserving per-instance overrides
+ * (name, brand, unit, HSN code, rate, amount) without mutating the catalog product.
+ */
+export function resolveSaleItemInsert(
+  saleId: number,
+  item: SaleItemOverrideInput,
+  product?: ProductCatalogSnapshot | null,
+) {
+  const isFree = Boolean(item.isFree);
+  const catalogRate = parseFloat(String(product?.price ?? "0")) || 0;
+  const parsedRate =
+    item.rate !== undefined && item.rate.trim() !== ""
+      ? Number(item.rate)
+      : NaN;
+  const rate = isFree
+    ? 0
+    : Number.isFinite(parsedRate) && parsedRate >= 0
+      ? parsedRate
+      : catalogRate;
+
+  const parsedTotal =
+    item.totalAmount !== undefined && item.totalAmount.trim() !== ""
+      ? Number(item.totalAmount)
+      : NaN;
+  const totalAmount = isFree
+    ? 0
+    : Number.isFinite(parsedTotal) && parsedTotal >= 0
+      ? parsedTotal
+      : rate * item.quantity;
+
+  const unitBaseline = product?.unitLabel || product?.category || "Unit";
+
+  return {
+    saleId,
+    productId: item.productId,
+    productName: normalizeTextOverride(item.productName, product?.name),
+    brand: normalizeTextOverride(item.brand, product?.brand),
+    unit: normalizeTextOverride(item.unit, unitBaseline),
+    hsnCode: normalizeTextOverride(item.hsnCode, product?.hsnCode),
+    quantity: item.quantity,
+    rate: rate.toFixed(2),
+    totalAmount: totalAmount.toFixed(2),
+    ptsPerQty: normalizeOptionalNumericString(item.ptsPerQty),
+    totalPts: normalizeOptionalNumericString(item.totalPts),
+    offerNumber: item.offerNumber?.trim() || undefined,
+    isFree,
+    pricingTier: resolvePricingTier({
+      isFree,
+      pricingTier: item.pricingTier,
+      rate,
+      discPrice:
+        product?.discPrice != null
+          ? parseFloat(String(product.discPrice))
+          : null,
+      bulkPrice:
+        product?.bulkPrice != null
+          ? parseFloat(String(product.bulkPrice))
+          : null,
+    }),
+  };
+}
 
 export interface SaleItemQuantityInput {
   quantity: number;
