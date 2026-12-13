@@ -56,7 +56,7 @@ public final class LocationWatchdogHelper {
     public static final String KEY_NEXT_SYNC_AT = "next_sync_at";
     public static final String KEY_LAST_SUCCESSFUL_SYNC = "last_successful_sync";
 
-    public static final String DEFAULT_BASE_API_URL = "https://virat-crm.vercel.app";
+    public static final String DEFAULT_BASE_API_URL = "https://crm.viratbioplaantec.com";
     public static final int STAGE_THRESHOLD_POINTS = 100;
     public static final long PING_MIN_INTERVAL_MS = 45_000L;
     public static final long WATCHDOG_INTERVAL_MS = 120_000L; // 2 minutes Doze wakeup
