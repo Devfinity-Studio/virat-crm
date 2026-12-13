@@ -41,8 +41,8 @@ export interface VersionCheckResult {
 export const DEFAULT_VERSION_POLICY: AppVersionPolicy = {
   minVersionCode: 1,
   minVersionName: "1.1.0",
-  latestVersionCode: 11,
-  latestVersionName: "1.1.7",
+  latestVersionCode: 12,
+  latestVersionName: "1.1.8",
   forceUpdate: false,
   playStoreUrl:
     "https://play.google.com/store/apps/details?id=com.devfinity.viratcrm",
@@ -90,7 +90,7 @@ export async function checkAppVersion(): Promise<VersionCheckResult> {
       isNative: true,
       isOutdated,
       isLatest,
-      installedVersionName: info.versionName ?? "1.1.7",
+      installedVersionName: info.versionName ?? "1.1.8",
       installedVersionCode: installedCode,
       policy,
     };
