@@ -435,6 +435,10 @@ export const salesRouter = createTRPCRouter({
     .input(
       z.object({
         id: z.number(),
+        branchId: z.number().optional(),
+        orderNumber: z.string().optional(),
+        transactionNumber: z.string().nullable().optional(),
+        invoiceDate: z.date().optional(),
         cmrId: z.string().optional(),
         tmNo: z.string().optional(),
         saleType: z.string().optional(),
@@ -498,6 +502,10 @@ export const salesRouter = createTRPCRouter({
         if (!existingSale)
           throw new TRPCError({ code: "NOT_FOUND", message: "Sale not found" });
 
+        const targetBranchId = input.branchId ?? existingSale.branchId;
+        const targetOrderNumber =
+          input.orderNumber?.trim() || existingSale.orderNumber;
+
         // If the sale was not rejected, we must revert the old items' inventory
         if (existingSale.status !== "Rejected") {
           const revertedSkus = await restoreInventoryStock(
@@ -531,7 +539,7 @@ export const salesRouter = createTRPCRouter({
               .insert(inventory)
               .values({
                 productId: item.productId,
-                branchId: existingSale.branchId,
+                branchId: targetBranchId,
                 quantity: -item.quantity,
               })
               .onConflictDoUpdate({
@@ -543,29 +551,39 @@ export const salesRouter = createTRPCRouter({
 
             await tx.insert(inventoryTransactions).values({
               productId: item.productId,
-              branchId: existingSale.branchId,
+              branchId: targetBranchId,
               userId: ctx.dbUser.id,
               type: "Sale",
               quantity: -item.quantity,
-              reason: `Edit Sale ${existingSale.orderNumber} - Apply New Item`,
+              reason: `Edit Sale ${targetOrderNumber} - Apply New Item`,
               referenceId: existingSale.id.toString(),
             });
           }
         }
 
         // Calculate new quantities and amounts
-        let mainQty = 0;
-        let freeQty = 0;
-        for (const item of input.items) {
-          if (item.isFree) freeQty += item.quantity;
-          else mainQty += item.quantity;
-        }
-        const totalQty = mainQty + freeQty;
+        const { mainQty, freeQty, totalQty } = calculateSaleQuantities(
+          input.items,
+        );
 
-        const invoiceAmt = parseFloat(input.invoiceAmount ?? "0");
-        const advanceAmt = parseFloat(input.advancePaymentAmount ?? "0");
-        const receivedAmt = parseFloat(input.receivedAmount ?? "0");
-        const balanceAmt = invoiceAmt - advanceAmt - receivedAmt;
+        const resolvedInvoiceAmt =
+          input.invoiceAmount !== undefined && input.invoiceAmount !== ""
+            ? input.invoiceAmount
+            : existingSale.invoiceAmount;
+        const resolvedAdvanceAmt =
+          input.advancePaymentAmount !== undefined &&
+          input.advancePaymentAmount !== ""
+            ? input.advancePaymentAmount
+            : existingSale.advancePaymentAmount;
+        const resolvedReceivedAmt =
+          input.receivedAmount !== undefined && input.receivedAmount !== ""
+            ? input.receivedAmount
+            : existingSale.receivedAmount;
+        const balanceAmtStr = calculateSaleBalance({
+          invoiceAmount: resolvedInvoiceAmt,
+          advancePaymentAmount: resolvedAdvanceAmt,
+          receivedAmount: resolvedReceivedAmt,
+        });
 
         // Fetch pincode delivery address if pincode changed
         let deliveryAddress = existingSale.deliveryAddress;
@@ -587,39 +605,78 @@ export const salesRouter = createTRPCRouter({
           } catch {}
         }
 
-        const [updatedSale] = await tx
-          .update(sales)
-          .set({
-            pincode: input.pincode,
-            cmrId: input.cmrId,
-            tmNo: input.tmNo,
-            saleType: input.saleType,
-            oldAdvanceOrderNumber: input.oldAdvanceOrderNumber,
-            registerType: input.registerType ?? existingSale.registerType,
-            addressLine1: input.addressLine1,
-            landmark: input.landmark,
-            area: input.area,
-            city: input.city,
-            state: input.state,
-            deliveryAddress: deliveryAddress ?? undefined,
-            customerName: input.customerName,
-            customerAddress: input.customerAddress,
-            customerId: input.customerId,
-            mainQty,
-            freeQty,
-            totalQty,
-            invoiceAmount: invoiceAmt.toString(),
-            advancePaymentAmount: advanceAmt.toString(),
-            receivedAmount: receivedAmt.toString(),
-            balanceAmount: balanceAmt.toString(),
-            tradeDiscount: input.tradeDiscount || "0",
-            basicInvoiceValue: input.basicInvoiceValue || "0",
-            cgst: input.cgst || "0",
-            sgst: input.sgst || "0",
-            igst: input.igst || "0",
-          })
-          .where(eq(sales.id, input.id))
-          .returning();
+        let updatedSale;
+        try {
+          const [row] = await tx
+            .update(sales)
+            .set({
+              branchId: targetBranchId,
+              orderNumber: targetOrderNumber,
+              transactionNumber:
+                input.transactionNumber !== undefined
+                  ? input.transactionNumber
+                  : existingSale.transactionNumber,
+              invoiceDate: input.invoiceDate ?? existingSale.invoiceDate,
+              userId: input.userIds?.[0] ?? existingSale.userId,
+              managerId: input.managerIds?.[0] ?? existingSale.managerId,
+              pincode: input.pincode ?? existingSale.pincode,
+              cmrId: input.cmrId,
+              tmNo: input.tmNo,
+              saleType: input.saleType,
+              oldAdvanceOrderNumber: input.oldAdvanceOrderNumber,
+              registerType: input.registerType ?? existingSale.registerType,
+              addressLine1: input.addressLine1,
+              landmark: input.landmark,
+              area: input.area,
+              city: input.city,
+              state: input.state,
+              deliveryAddress: deliveryAddress ?? undefined,
+              customerName: input.customerName ?? existingSale.customerName,
+              customerAddress: input.customerAddress,
+              customerId: input.customerId,
+              mainQty,
+              freeQty,
+              totalQty,
+              invoiceAmount: (parseFloat(resolvedInvoiceAmt ?? "0") || 0).toString(),
+              advancePaymentAmount: (
+                parseFloat(resolvedAdvanceAmt ?? "0") || 0
+              ).toString(),
+              receivedAmount: (
+                parseFloat(resolvedReceivedAmt ?? "0") || 0
+              ).toString(),
+              balanceAmount: balanceAmtStr,
+              tradeDiscount:
+                input.tradeDiscount ?? existingSale.tradeDiscount ?? "0",
+              basicInvoiceValue:
+                input.basicInvoiceValue ??
+                existingSale.basicInvoiceValue ??
+                "0",
+              cgst: input.cgst ?? existingSale.cgst ?? "0",
+              sgst: input.sgst ?? existingSale.sgst ?? "0",
+              igst: input.igst ?? existingSale.igst ?? "0",
+            })
+            .where(eq(sales.id, input.id))
+            .returning();
+          updatedSale = row;
+        } catch (error: any) {
+          if (
+            error.code === "23505" ||
+            error.message?.includes("23505") ||
+            error.message?.includes("unique constraint")
+          ) {
+            const isInvoice =
+              error.message?.includes("transaction_number") ||
+              error.message?.includes("transactionNumber") ||
+              error.message?.includes("invoice");
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: isInvoice
+                ? "Invoice ID already exists. Please use a unique Invoice ID."
+                : "Order ID already exists. Please use a unique Order ID.",
+            });
+          }
+          throw error;
+        }
 
         if (!updatedSale) {
           throw new TRPCError({

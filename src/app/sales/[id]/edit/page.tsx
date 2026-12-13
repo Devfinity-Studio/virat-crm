@@ -22,7 +22,7 @@ import {
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { FileUploader } from "@/app/_components/ui/FileUploader";
 import { MultiSelectInput } from "@/app/_components/ui/MultiSelectInput";
 import {
@@ -33,6 +33,11 @@ import {
   type SaleItemDraft,
   type SaleItemEditableField,
 } from "@/app/_components/sales/SaleItemsTable";
+import {
+  SaleFinancialsCard,
+  INITIAL_SALE_FINANCIALS,
+  type SaleFinancialsState,
+} from "@/app/_components/sales/SaleFinancialsCard";
 
 import { useParams } from "next/navigation";
 import { usePincodeLookup } from "@/hooks/usePincodeLookup";
@@ -101,25 +106,58 @@ export default function EditSale() {
       setBranchId(sale.branchId?.toString() ?? "");
       setOrderNumber(sale.orderNumber ?? "");
       setTransactionNumber(sale.transactionNumber ?? "");
+      if (sale.invoiceDate) {
+        const d = new Date(sale.invoiceDate);
+        if (!isNaN(d.getTime())) {
+          const isoDate = d.toISOString().split("T")[0] ?? "";
+          setInvDate(isoDate);
+          setOrderDate(isoDate);
+          setDocMonth(
+            d
+              .toLocaleString("en-US", { month: "short", year: "numeric" })
+              .replace(" ", "-"),
+          );
+        }
+      }
       setCmrId(sale.cmrId ?? "");
       setTmNo(sale.tmNo ?? "");
       setSaleType(sale.saleType ?? "Direct to Customer from PU");
       setOldAdvanceOrderNumber(sale.oldAdvanceOrderNumber ?? "");
       setCustomerId(sale.customerId ?? "");
       setCustomerName(sale.customerName ?? "");
-        setSo(String((sale as any).customer?.fatherName || ""));
+      const customerData = (sale as any).customer;
+      setSo(String(customerData?.fatherName || ""));
+      setMobileNo(String(customerData?.mobile || ""));
+      setLandLineNo(String(customerData?.landlineNo || ""));
       if (sale.assignments) {
-        setUserIds(sale.assignments.filter((a: any) => a.role === "Ecode").map((a: any) => a.userId));
-        setManagerIds(sale.assignments.filter((a: any) => a.role === "FieldSupport").map((a: any) => a.userId));
+        setUserIds(
+          sale.assignments
+            .filter((a: any) => a.role === "Employee" || a.role === "Ecode")
+            .map((a: any) => a.userId),
+        );
+        setManagerIds(
+          sale.assignments
+            .filter((a: any) => a.role === "Manager" || a.role === "FieldSupport")
+            .map((a: any) => a.userId),
+        );
       }
-      setHouseNo(sale.customerAddress ?? "");
+      setHouseNo(sale.customerAddress ?? sale.addressLine1 ?? "");
+      hasUserEditedPin.current = false;
       setPin(sale.pincode ?? "");
       setMandal(sale.area ?? "");
       setDistrict(sale.city ?? "");
       setState(sale.state ?? "");
+      setVillage(
+        String(
+          customerData?.village ||
+            sale.deliveryAddress?.split(",")[0]?.trim() ||
+            sale.area ||
+            "",
+        ),
+      );
       setLandMark(sale.landmark ?? "");
-      setInvoiceAmount(sale.invoiceAmount ?? "");
 
+      let loadedItemsSum = 0;
       if (sale.items) {
         const sItems: SaleItemDraft[] = sale.items
           .filter((i) => !i.isFree)
@@ -140,7 +178,13 @@ export default function EditSale() {
             ptsPerQty: item.ptsPerQty ?? "",
             totalPts: item.totalPts ?? "",
           }));
-        if (sItems.length > 0) setSaleItems(sItems);
+        if (sItems.length > 0) {
+          setSaleItems(sItems);
+          loadedItemsSum = sItems.reduce(
+            (acc, item) => acc + (parseFloat(item.amount) || 0),
+            0,
+          );
+        }
 
         const fItems = sale.items.filter(i => i.isFree).map((item, idx) => ({
           id: item.id ?? idx,
@@ -151,14 +195,25 @@ export default function EditSale() {
         }));
         if(fItems.length > 0) setFreeItems(fItems);
       }
+
+      const loadedInvoiceStr = sale.invoiceAmount?.toString() ?? "";
+      const loadedInvoiceNum = parseFloat(loadedInvoiceStr || "0") || 0;
+      setFinancials({
+        invoiceAmount: loadedInvoiceStr,
+        advancePaymentAmount: sale.advancePaymentAmount?.toString() ?? "0",
+        receivedAmount: sale.receivedAmount?.toString() ?? "0",
+        tradeDiscount: sale.tradeDiscount?.toString() ?? "0",
+        basicInvoiceValue: sale.basicInvoiceValue?.toString() ?? "0",
+        cgst: sale.cgst?.toString() ?? "0",
+        sgst: sale.sgst?.toString() ?? "0",
+        igst: sale.igst?.toString() ?? "0",
+      });
+      setIsManualInvoiceAmount(
+        loadedItemsSum > 0 && Math.abs(loadedInvoiceNum - loadedItemsSum) > 0.01,
+      );
+      setHasHydratedSale(true);
     }
   }, [sale]);
-
-  const { data: nextInvoiceId } = api.sales.getNextInvoiceId.useQuery();
-  useEffect(() => {
-    if (nextInvoiceId && !transactionNumber)
-      setTransactionNumber(nextInvoiceId);
-  }, [nextInvoiceId, transactionNumber]);
 
   const [debouncedTxnNumber, setDebouncedTxnNumber] = useState(transactionNumber);
 
@@ -232,7 +287,11 @@ export default function EditSale() {
     }
   };
 
+  const hasUserEditedPin = useRef(false);
+  const [hasHydratedSale, setHasHydratedSale] = useState(false);
+
   useEffect(() => {
+    if (!hasUserEditedPin.current) return;
     if (fetchedDistrict) setDistrict(fetchedDistrict);
     if (fetchedState) setState(fetchedState);
     if (fetchedVillages.length > 0) {
@@ -257,37 +316,21 @@ export default function EditSale() {
     label: u.employeeCode ? `${u.employeeCode} - ${u.firstName} ${u.lastName || ""}` : `${u.firstName} ${u.lastName || ""}`
   }));
 
-  // Populate customer fields on change
-  useEffect(() => {
-    if (customerId) {
-      const c: any = customers.find(x => x.id === customerId);
-      if (c) {
-        setCustomerName(c.name || "");
-        setMobileNo(c.mobile || "");
-        setLandLineNo(c.landlineNo || "");
-        setPin(c.pincode || "");
-        setVillage(c.village || "");
-        setDistrict(c.district || "");
-        setState(c.state || "");
-        setHouseNo(String(c.address || ""));
-        setSo(String(c.fatherName || ""));
-        if (c.dob) setDob(new Date(c.dob as string | number | Date).toISOString().split("T")[0] || "");
-        if (c.marriageDate) setMarriageDate(new Date(c.marriageDate as string | number | Date).toISOString().split("T")[0] || "");
-      }
-    } else {
-        setCustomerName("");
-        setMobileNo("");
-        setLandLineNo("");
-        setPin("");
-        setVillage("");
-        setDistrict("");
-        setState("");
-        setHouseNo("");
-          setSo("");
-        setDob("");
-        setMarriageDate("");
-    }
-  }, [customerId, customers]);
+  const applyCustomerRecord = (c: any) => {
+    if (!c) return;
+    setCustomerName(c.name || "");
+    setMobileNo(c.mobile || "");
+    setLandLineNo(c.landlineNo || "");
+    hasUserEditedPin.current = false;
+    setPin(c.pincode || "");
+    setVillage(c.village || "");
+    setDistrict(c.district || "");
+    setState(c.state || "");
+    setHouseNo(String(c.address || ""));
+    setSo(String(c.fatherName || ""));
+    if (c.dob) setDob(new Date(c.dob as string | number | Date).toISOString().split("T")[0] || "");
+    if (c.marriageDate) setMarriageDate(new Date(c.marriageDate as string | number | Date).toISOString().split("T")[0] || "");
+  };
 
   // Product grids
   const [saleItems, setSaleItems] = useState<SaleItemDraft[]>([
@@ -298,7 +341,23 @@ export default function EditSale() {
     { id: Date.now() + 1, productId: "", offerNumber: "", freeProduct: "", freeQty: "" },
   ]);
 
-  const [invoiceAmount, setInvoiceAmount] = useState("");
+  const [financials, setFinancials] = useState<SaleFinancialsState>(
+    INITIAL_SALE_FINANCIALS,
+  );
+  const [isManualInvoiceAmount, setIsManualInvoiceAmount] = useState(false);
+
+  const itemsSum = saleItems.reduce(
+    (acc, item) => acc + (parseFloat(item.amount) || 0),
+    0,
+  );
+
+  useEffect(() => {
+    if (!hasHydratedSale || isManualInvoiceAmount) return;
+    setFinancials((prev) => ({
+      ...prev,
+      invoiceAmount: itemsSum > 0 ? itemsSum.toFixed(2) : "0.00",
+    }));
+  }, [itemsSum, hasHydratedSale, isManualInvoiceAmount]);
 
   const utils = api.useUtils();
   const updateSale = api.sales.updateSale.useMutation({
@@ -306,6 +365,7 @@ export default function EditSale() {
       if (data) {
         setSuccess(true);
         setNewSaleId(data.id);
+        void utils.sales.invalidate();
         void utils.reports.invalidate();
         router.refresh();
       }
@@ -360,10 +420,13 @@ export default function EditSale() {
       return;
     }
     
-    if (!invoiceAmount || parseFloat(invoiceAmount) < 0) {
+    const invoiceAmt = financials.invoiceAmount;
+    if (!invoiceAmt || parseFloat(invoiceAmt) < 0) {
       toast.error("Valid Invoice Amount is required");
       return;
     }
+
+    const parsedInvDate = invDate ? new Date(`${invDate}T00:00:00`) : undefined;
 
     const saleData = {
       id: saleId,
@@ -377,21 +440,22 @@ export default function EditSale() {
       cmrId: cmrId === "" ? undefined : cmrId,
       tmNo: tmNo === "" ? undefined : tmNo,
       saleType: saleType,
-        customerId: customerId === "" ? undefined : customerId,
+      customerId: customerId === "" ? undefined : customerId,
       oldAdvanceOrderNumber: saleType === "Free product against old advance" ? (oldAdvanceOrderNumber || undefined) : undefined,
-      orderNumber: orderNumber,
-      transactionNumber: transactionNumber === "" ? undefined : transactionNumber,
+      orderNumber: orderNumber.trim(),
+      transactionNumber: transactionNumber.trim() === "" ? null : transactionNumber.trim(),
+      invoiceDate: parsedInvDate && !isNaN(parsedInvDate.getTime()) ? parsedInvDate : undefined,
       customerName: customerName,
       customerAddress: houseNo,
-      invoiceAmount: invoiceAmount === "" ? undefined : invoiceAmount,
-      advancePaymentAmount: "0",
-      receivedAmount: "0",
-      registerType: "Sale" as const,
-      tradeDiscount: "0",
-      basicInvoiceValue: "0",
-      cgst: "0",
-      sgst: "0",
-      igst: "0",
+      invoiceAmount: invoiceAmt,
+      advancePaymentAmount: financials.advancePaymentAmount || "0",
+      receivedAmount: financials.receivedAmount || "0",
+      registerType: ((sale?.registerType as "Sale" | "Advance") ?? "Sale"),
+      tradeDiscount: financials.tradeDiscount || "0",
+      basicInvoiceValue: financials.basicInvoiceValue || "0",
+      cgst: financials.cgst || "0",
+      sgst: financials.sgst || "0",
+      igst: financials.igst || "0",
       userIds,
       managerIds,
       items: allItems,
@@ -452,7 +516,8 @@ export default function EditSale() {
     setMarriageDate("");
     setSaleItems([createEmptySaleItem(Date.now())]);
     setFreeItems([{ id: Date.now() + 1, productId: "", offerNumber: "", freeProduct: "", freeQty: "" }]);
-    setInvoiceAmount("");
+    setFinancials(INITIAL_SALE_FINANCIALS);
+    setIsManualInvoiceAmount(false);
   };
 
   const mainQtyTotal = saleItems.reduce((acc, item) => acc + (parseInt(item.quantity) || 0), 0);
@@ -481,13 +546,24 @@ export default function EditSale() {
     setFreeItems(freeItems.map((item) => item.id === id ? { ...item, [field]: value } : item));
   };
 
-  const parsedInvoice = parseFloat(invoiceAmount) || 0;
-  const balanceAmount = parsedInvoice.toFixed(2);
+  const handleFinancialFieldChange = (
+    field: keyof SaleFinancialsState,
+    value: string,
+  ) => {
+    if (field === "invoiceAmount") {
+      setIsManualInvoiceAmount(true);
+    }
+    setFinancials((prev) => ({ ...prev, [field]: value }));
+  };
 
   return (
     <DashboardLayout>
       <FeatureGate featureKey="sales">
-        {success && newSaleId ? (
+        {isFetchingSale ? (
+          <div className="flex min-h-[50vh] items-center justify-center">
+            <Loader2 className="text-primary h-8 w-8 animate-spin" />
+          </div>
+        ) : success && newSaleId ? (
           <div className="mx-auto flex max-w-4xl flex-col space-y-6">
             <Card className={cn("border-primary/20", newSaleId === -1 ? "border-orange-200 bg-orange-50" : "bg-primary/5")}>
               <CardContent className="pt-6 text-center">
@@ -719,6 +795,7 @@ export default function EditSale() {
             const existing = customers.find((c: any) => c.name === e.target.value);
             if (existing) {
               setCustomerId(existing.id);
+              applyCustomerRecord(existing);
             } else {
               setCustomerId("");
             }
@@ -734,9 +811,9 @@ export default function EditSale() {
       </div>
 
       <div className="space-y-1">
-        <Label>Village <span className="text-red-500">*</span></Label>
+        <Label>Village</Label>
         <div className="relative">
-          <Input type="text" list="villages-list" value={village} onChange={e=>setVillage(e.target.value)} required />
+          <Input type="text" list="villages-list" value={village} onChange={e=>setVillage(e.target.value)} />
           {isLoadingPincode && <Loader2 className="absolute right-2 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />}
           <datalist id="villages-list">
             {fetchedVillages.map(v => (
@@ -747,7 +824,7 @@ export default function EditSale() {
       </div>
       <div className="space-y-1">
         <Label>Pincode <span className="text-red-500">*</span></Label>
-        <Input value={pin} onChange={e=>setPin(e.target.value)} required pattern="^[1-9][0-9]{5}$" title="6 digit pincode" />
+        <Input value={pin} onChange={e => { hasUserEditedPin.current = true; setPin(e.target.value); }} required pattern="^[1-9][0-9]{5}$" title="6 digit pincode" />
       </div>
       <div className="space-y-1">
         <Label>District</Label>
@@ -865,41 +942,22 @@ export default function EditSale() {
     </CardContent>
   </Card>
 
-  <Card>
-    <CardContent className="pt-6">
-      <div className="flex flex-col md:flex-row justify-end gap-12">
-        {/* Units Summary */}
-        <div className="space-y-2 w-full md:w-64">
-          <h3 className="font-semibold text-muted-foreground mb-3 uppercase text-xs tracking-wider">Units Summary</h3>
-          <div className="flex justify-between items-center text-sm">
-            <span>Main Unit:</span> 
-            <span className="font-medium">{mainQtyTotal}</span>
-          </div>
-          <div className="flex justify-between items-center text-sm">
-            <span>Free Unit:</span> 
-            <span className="font-medium">{freeQtyTotal}</span>
-          </div>
-          <div className="flex justify-between items-center text-sm pt-2 border-t font-semibold">
-            <span>Total Unit:</span> 
-            <span>{totalQty}</span>
-          </div>
-        </div>
-
-        {/* Financials */}
-        <div className="space-y-2 w-full md:w-64">
-          <h3 className="font-semibold text-muted-foreground mb-3 uppercase text-xs tracking-wider">Financials</h3>
-          <div className="flex justify-between items-center text-sm">
-            <span>Invoice Amount:</span> 
-            <span className="font-medium">₹ {invoiceAmount || "0.00"}</span>
-          </div>
-          <div className="flex justify-between items-center text-lg pt-2 border-t font-bold text-primary">
-            <span>Balance:</span> 
-            <span>₹ {balanceAmount}</span>
-          </div>
-        </div>
-      </div>
-    </CardContent>
-  </Card>
+  <SaleFinancialsCard
+    mainQtyTotal={mainQtyTotal}
+    freeQtyTotal={freeQtyTotal}
+    totalQty={totalQty}
+    itemsSum={itemsSum}
+    financials={financials}
+    isManualInvoiceAmount={isManualInvoiceAmount}
+    onChangeField={handleFinancialFieldChange}
+    onResetToItemsSum={() => {
+      setIsManualInvoiceAmount(false);
+      setFinancials((prev) => ({
+        ...prev,
+        invoiceAmount: itemsSum > 0 ? itemsSum.toFixed(2) : "0.00",
+      }));
+    }}
+  />
 </form>
         )}
       </FeatureGate>

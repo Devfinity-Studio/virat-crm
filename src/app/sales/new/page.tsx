@@ -35,6 +35,11 @@ import {
   type SaleItemDraft,
   type SaleItemEditableField,
 } from "@/app/_components/sales/SaleItemsTable";
+import {
+  SaleFinancialsCard,
+  INITIAL_SALE_FINANCIALS,
+  type SaleFinancialsState,
+} from "@/app/_components/sales/SaleFinancialsCard";
 
 export default function NewSale() {
   const router = useRouter();
@@ -263,15 +268,23 @@ export default function NewSale() {
     },
   ]);
 
-  const [invoiceAmount, setInvoiceAmount] = useState("");
+  const [financials, setFinancials] = useState<SaleFinancialsState>(
+    INITIAL_SALE_FINANCIALS,
+  );
+  const [isManualInvoiceAmount, setIsManualInvoiceAmount] = useState(false);
+
+  const itemsSum = saleItems.reduce(
+    (acc, item) => acc + (parseFloat(item.amount) || 0),
+    0,
+  );
 
   useEffect(() => {
-    const total = saleItems.reduce(
-      (acc, item) => acc + (parseFloat(item.amount) || 0),
-      0,
-    );
-    setInvoiceAmount(total > 0 ? total.toFixed(2) : "");
-  }, [saleItems]);
+    if (isManualInvoiceAmount) return;
+    setFinancials((prev) => ({
+      ...prev,
+      invoiceAmount: itemsSum > 0 ? itemsSum.toFixed(2) : "",
+    }));
+  }, [itemsSum, isManualInvoiceAmount]);
 
   const utils = api.useUtils();
   const createSale = api.sales.createSale.useMutation({
@@ -279,6 +292,7 @@ export default function NewSale() {
       if (data) {
         setSuccess(true);
         setNewSaleId(data.id);
+        void utils.sales.invalidate();
         void utils.reports.invalidate();
         router.refresh();
       }
@@ -335,7 +349,8 @@ export default function NewSale() {
       return;
     }
 
-    if (!invoiceAmount || parseFloat(invoiceAmount) < 0) {
+    const invoiceAmt = financials.invoiceAmount;
+    if (!invoiceAmt || parseFloat(invoiceAmt) < 0) {
       toast.error("Valid Invoice Amount is required");
       return;
     }
@@ -360,16 +375,16 @@ export default function NewSale() {
         transactionNumber === "" ? undefined : transactionNumber,
       customerName: customerName,
       customerAddress: houseNo,
-      invoiceAmount: invoiceAmount === "" ? undefined : invoiceAmount,
-      advancePaymentAmount: "0",
-      receivedAmount: "0",
+      invoiceAmount: invoiceAmt === "" ? undefined : invoiceAmt,
+      advancePaymentAmount: financials.advancePaymentAmount || "0",
+      receivedAmount: financials.receivedAmount || "0",
       registerType: "Sale" as const,
       customerId: customerId === "" ? undefined : customerId,
-      tradeDiscount: "0",
-      basicInvoiceValue: "0",
-      cgst: "0",
-      sgst: "0",
-      igst: "0",
+      tradeDiscount: financials.tradeDiscount || "0",
+      basicInvoiceValue: financials.basicInvoiceValue || "0",
+      cgst: financials.cgst || "0",
+      sgst: financials.sgst || "0",
+      igst: financials.igst || "0",
       userIds,
       managerIds,
       items: allItems,
@@ -442,7 +457,8 @@ export default function NewSale() {
         freeQty: "",
       },
     ]);
-    setInvoiceAmount("");
+    setFinancials(INITIAL_SALE_FINANCIALS);
+    setIsManualInvoiceAmount(false);
   };
 
   const updateSaleItem = (
@@ -538,8 +554,15 @@ export default function NewSale() {
     );
   };
 
-  const parsedInvoice = parseFloat(invoiceAmount) || 0;
-  const balanceAmount = parsedInvoice.toFixed(2);
+  const handleFinancialFieldChange = (
+    field: keyof SaleFinancialsState,
+    value: string,
+  ) => {
+    if (field === "invoiceAmount") {
+      setIsManualInvoiceAmount(true);
+    }
+    setFinancials((prev) => ({ ...prev, [field]: value }));
+  };
 
   return (
     <DashboardLayout>
@@ -1248,47 +1271,22 @@ export default function NewSale() {
               </CardContent>
             </Card>
 
-            <Card>
-              <CardContent className="pt-6">
-                <div className="flex flex-col md:flex-row justify-end gap-12">
-                  {/* Units Summary */}
-                  <div className="space-y-2 w-full md:w-64">
-                    <h3 className="font-semibold text-muted-foreground mb-3 uppercase text-xs tracking-wider">
-                      Units Summary
-                    </h3>
-                    <div className="flex justify-between items-center text-sm">
-                      <span>Main Unit:</span>
-                      <span className="font-medium">{mainQtyTotal}</span>
-                    </div>
-                    <div className="flex justify-between items-center text-sm">
-                      <span>Free Unit:</span>
-                      <span className="font-medium">{freeQtyTotal}</span>
-                    </div>
-                    <div className="flex justify-between items-center text-sm pt-2 border-t font-semibold">
-                      <span>Total Unit:</span>
-                      <span>{totalQty}</span>
-                    </div>
-                  </div>
-
-                  {/* Financials */}
-                  <div className="space-y-2 w-full md:w-64">
-                    <h3 className="font-semibold text-muted-foreground mb-3 uppercase text-xs tracking-wider">
-                      Financials
-                    </h3>
-                    <div className="flex justify-between items-center text-sm">
-                      <span>Invoice Amount:</span>
-                      <span className="font-medium">
-                        ₹ {invoiceAmount || "0.00"}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center text-lg pt-2 border-t font-bold text-primary">
-                      <span>Balance:</span>
-                      <span>₹ {balanceAmount}</span>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            <SaleFinancialsCard
+              mainQtyTotal={mainQtyTotal}
+              freeQtyTotal={freeQtyTotal}
+              totalQty={totalQty}
+              itemsSum={itemsSum}
+              financials={financials}
+              isManualInvoiceAmount={isManualInvoiceAmount}
+              onChangeField={handleFinancialFieldChange}
+              onResetToItemsSum={() => {
+                setIsManualInvoiceAmount(false);
+                setFinancials((prev) => ({
+                  ...prev,
+                  invoiceAmount: itemsSum > 0 ? itemsSum.toFixed(2) : "",
+                }));
+              }}
+            />
 
             {/* Quick Add Product Modal */}
             <QuickAddProductModal
