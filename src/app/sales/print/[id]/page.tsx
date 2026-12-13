@@ -178,19 +178,33 @@ export default function SalePrintLayout() {
               </tr>
             </thead>
             <tbody>
-              {sale.items.map((item, index) => (
+              {sale.items.map((item, index) => {
+                const displayName =
+                  item.productName || item.product?.name || `Product #${item.productId}`;
+                const displayBrand = item.brand || (item.product as any)?.brand;
+                const displayUnitOrCategory =
+                  item.unit ||
+                  (item.product as any)?.unitLabel ||
+                  (item.product as any)?.category ||
+                  "-";
+                const displayHsn =
+                  item.hsnCode || (item.product as any)?.hsnCode || "-";
+                return (
                 <tr key={item.id} className="border-b border-gray-300">
                   <td className="border-r border-black p-2 text-center">{index + 1}</td>
                   <td className="border-r border-black p-2">
-                    {item.product.name} {item.isFree ? <span className="font-semibold text-gray-600">(Free)</span> : ""}
+                    {displayName}
+                    {displayBrand ? <span className="text-xs text-gray-600 ml-1">({displayBrand})</span> : null}
+                    {item.isFree ? <span className="font-semibold text-gray-600 ml-1">(Free)</span> : ""}
                   </td>
-                  <td className="border-r border-black p-2">{(item.product as any).category || "-"}</td>
-                  <td className="border-r border-black p-2">{(item.product as any).hsnCode || "-"}</td>
+                  <td className="border-r border-black p-2">{displayUnitOrCategory}</td>
+                  <td className="border-r border-black p-2">{displayHsn}</td>
                   <td className="border-r border-black p-2 text-right">{item.quantity}</td>
                   <td className="border-r border-black p-2 text-right">{item.isFree ? "0.00" : (item.rate || item.product.price)}</td>
                   <td className="p-2 text-right">{item.isFree ? "0.00" : (item.totalAmount || (parseFloat(item.product.price) * item.quantity).toFixed(2))}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-black font-bold bg-gray-50">

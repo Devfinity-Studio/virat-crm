@@ -179,7 +179,7 @@ export default function SalesDashboard() {
             sale.deliveryAddress || sale.addressLine1 || "",
             "", // Mobile No
             // @ts-ignore
-            item.product?.name || `Product #${item.productId}`,
+            item.productName || item.product?.name || `Product #${item.productId}`,
             item.quantity,
             item.rate,
             item.isFree ? "Free" : "Sale",
@@ -450,10 +450,23 @@ export default function SalesDashboard() {
                             key={item.id}
                             className="flex items-center justify-between rounded-lg border bg-slate-50 p-3"
                           >
-                            <span className="font-medium text-slate-800">
-                              {/* @ts-ignore */}
-                              {item.product?.name ?? `Product #${item.productId}`}
-                            </span>
+                            <div>
+                              <span className="font-medium text-slate-800">
+                                {/* @ts-ignore */}
+                                {item.productName || item.product?.name || `Product #${item.productId}`}
+                              </span>
+                              {(item.brand || item.unit || item.rate) && (
+                                <p className="text-xs text-slate-500">
+                                  {[
+                                    item.brand || item.product?.brand,
+                                    item.unit || item.product?.unitLabel || item.product?.category,
+                                    item.rate ? `₹${item.rate}` : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" • ")}
+                                </p>
+                              )}
+                            </div>
                             <span className="text-slate-600">
                               Qty: {item.quantity}{" "}
                               {item.isFree && (

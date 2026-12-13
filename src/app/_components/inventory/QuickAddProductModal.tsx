@@ -18,6 +18,8 @@ interface QuickAddProductModalProps {
     price: string;
     brand?: string | null;
     category?: string | null;
+    unitLabel?: string | null;
+    hsnCode?: string | null;
   }) => void;
   defaultName?: string;
 }
@@ -62,6 +64,8 @@ export function QuickAddProductModal({
           price: newProduct.price.toString(),
           brand: newProduct.brand,
           category: newProduct.category,
+          unitLabel: newProduct.unitLabel,
+          hsnCode: newProduct.hsnCode,
         });
       }
       handleClose();

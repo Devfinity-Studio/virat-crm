@@ -27,8 +27,24 @@ import {
   decrementInventoryStock,
   restoreInventoryStock,
   resolveExplodedStockItems,
+  resolveSaleItemInsert,
 } from "@/server/lib/services/salesService";
-import { resolvePricingTier } from "@/server/lib/services/bomService";
+
+const saleItemInputSchema = z.object({
+  productId: z.number(),
+  quantity: z.number().min(1),
+  isFree: z.boolean().default(false),
+  pricingTier: z.enum(["single", "disc", "bulk", "free"]).optional(),
+  ptsPerQty: z.string().optional(),
+  totalPts: z.string().optional(),
+  offerNumber: z.string().optional(),
+  rate: z.string().optional(),
+  totalAmount: z.string().optional(),
+  productName: z.string().optional(),
+  brand: z.string().optional(),
+  unit: z.string().optional(),
+  hsnCode: z.string().optional(),
+});
 
 export const salesRouter = createTRPCRouter({
   getNextInvoiceId: featureProtectedProcedure("sales").query(
@@ -166,17 +182,7 @@ export const salesRouter = createTRPCRouter({
         cgst: z.string().optional(),
         sgst: z.string().optional(),
         igst: z.string().optional(),
-        items: z.array(
-          z.object({
-            productId: z.number(),
-            quantity: z.number().min(1),
-            isFree: z.boolean().default(false),
-            pricingTier: z.enum(["single", "disc", "bulk", "free"]).optional(),
-            ptsPerQty: z.string().optional(),
-            totalPts: z.string().optional(),
-            offerNumber: z.string().optional(),
-          }),
-        ),
+        items: z.array(saleItemInputSchema),
       }),
     )
     .output(
@@ -378,30 +384,13 @@ export const salesRouter = createTRPCRouter({
           const productMap = new Map(productsList.map(p => [p.id, p]));
 
           await tx.insert(saleItems).values(
-            input.items.map((item) => {
-              const product = productMap.get(item.productId);
-              const rate = parseFloat(product?.price?.toString() || "0");
-              const totalAmount = item.isFree ? 0 : rate * item.quantity;
-              
-              return {
-                saleId: newSale.id,
-                productId: item.productId,
-                quantity: item.quantity,
-                rate: rate.toString(),
-                totalAmount: totalAmount.toString(),
-                ptsPerQty: item.ptsPerQty,
-                totalPts: item.totalPts,
-                offerNumber: item.offerNumber,
-                isFree: item.isFree,
-                pricingTier: resolvePricingTier({
-                  isFree: item.isFree,
-                  pricingTier: item.pricingTier,
-                  rate,
-                  discPrice: product?.discPrice ? parseFloat(product.discPrice.toString()) : null,
-                  bulkPrice: product?.bulkPrice ? parseFloat(product.bulkPrice.toString()) : null,
-                }),
-              };
-            }),
+            input.items.map((item) =>
+              resolveSaleItemInsert(
+                newSale.id,
+                item,
+                productMap.get(item.productId),
+              ),
+            ),
           );
 
           await tx.insert(inventoryTransactions).values(
@@ -473,17 +462,7 @@ export const salesRouter = createTRPCRouter({
         cgst: z.string().optional(),
         sgst: z.string().optional(),
         igst: z.string().optional(),
-        items: z.array(
-          z.object({
-            productId: z.number(),
-            quantity: z.number().min(1),
-            isFree: z.boolean().default(false),
-            pricingTier: z.enum(["single", "disc", "bulk", "free"]).optional(),
-            ptsPerQty: z.string().optional(),
-            totalPts: z.string().optional(),
-            offerNumber: z.string().optional(),
-          }),
-        ),
+        items: z.array(saleItemInputSchema),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -676,23 +655,13 @@ export const salesRouter = createTRPCRouter({
           const productMap = new Map(productsList.map(p => [p.id, p]));
 
           await tx.insert(saleItems).values(
-            input.items.map((item) => {
-              const product = productMap.get(item.productId);
-              const rate = parseFloat(product?.price?.toString() || "0");
-              const totalAmount = item.isFree ? 0 : rate * item.quantity;
-              
-              return {
-                saleId: updatedSale.id,
-                productId: item.productId,
-                quantity: item.quantity,
-                rate: rate.toString(),
-                totalAmount: totalAmount.toString(),
-                ptsPerQty: item.ptsPerQty,
-                totalPts: item.totalPts,
-                offerNumber: item.offerNumber,
-                isFree: item.isFree,
-              };
-            }),
+            input.items.map((item) =>
+              resolveSaleItemInsert(
+                updatedSale.id,
+                item,
+                productMap.get(item.productId),
+              ),
+            ),
           );
         }
 
@@ -741,6 +710,8 @@ export const salesRouter = createTRPCRouter({
                     or(
                       ilike(products.name, pattern),
                       ilike(products.sku, pattern),
+                      ilike(saleItems.productName, pattern),
+                      ilike(saleItems.brand, pattern),
                     ),
                   ),
                 ),
