@@ -584,7 +584,7 @@ export const usersRouter = createTRPCRouter({
       } = await import("@/server/lib/communication");
       const appStoreLink = "https://apps.apple.com/app/virat-crm";
       const playStoreLink = "https://play.google.com/store/apps/details?id=com.virat.crm";
-      const webPortalLink = "https://virat-crm.vercel.app";
+      const webPortalLink = "https://crm.viratbioplaantec.com";
       
       const emailContent = `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
@@ -834,7 +834,7 @@ export const usersRouter = createTRPCRouter({
               <p style="margin: 4px 0;"><strong>Employee Code (E-Code):</strong> ${result.finalEmployeeCode}</p>
               <p style="margin: 4px 0;"><strong>Password:</strong> Use the password you created during signup.</p>
             </div>
-            <p><a href="https://virat-crm.vercel.app/login">Sign in to Virat CRM</a></p>
+            <p><a href="https://crm.viratbioplaantec.com/login">Sign in to Virat CRM</a></p>
           </div>
         `,
       }).catch(() => null);

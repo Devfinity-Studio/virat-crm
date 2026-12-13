@@ -8,7 +8,7 @@ export const DEFAULT_PLAY_STORE_URL =
   "https://play.google.com/store/apps/details?id=com.virat.crm";
 
 export const DEFAULT_WEB_PORTAL_URL =
-  process.env.NEXT_PUBLIC_APP_URL ?? "https://virat-crm.vercel.app";
+  process.env.NEXT_PUBLIC_APP_URL ?? "https://crm.viratbioplaantec.com";
 
 export function buildOnboardingSmsMessage(opts: {
   firstName: string;

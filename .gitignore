@@ -51,3 +51,7 @@ yarn-error.log*
 *.scratch.*
 .vercel
 .env*
+/dist/
+.vinext/
+.cloudflare/
+.dev.vars

@@ -5,12 +5,12 @@ const config: CapacitorConfig = {
   "appName": "VBPL",
   "webDir": "out",
   "server": {
-    "url": "https://virat-crm.vercel.app",
+    "url": "https://crm.viratbioplaantec.com",
     "cleartext": true,
     "errorPath": "error.html",
     "allowNavigation": [
-      "virat-crm.vercel.app",
-      "*.vercel.app"
+      "crm.viratbioplaantec.com",
+      "*.viratbioplaantec.com"
     ]
   }
 }

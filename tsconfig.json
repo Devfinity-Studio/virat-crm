@@ -32,12 +32,13 @@
   },
   "include": [
     "next-env.d.ts",
+    ".cloudflare/types/**/*.ts",
     "**/*.ts",
     "**/*.tsx",
     "**/*.cjs",
     "**/*.js",
     ".next/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "generated", "scratch", "public", "mobile", "android", "ios"]
+  "exclude": ["node_modules", "generated", "scratch", "public", "mobile", "android", "ios", ".next/types/validator.ts"]
 }
 
