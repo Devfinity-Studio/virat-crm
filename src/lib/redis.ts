@@ -247,66 +247,71 @@ export async function readLiveTelemetryFromRedis(): Promise<{
     return { team: [], serverTime };
   }
 
-  const memberIds = await client.smembers<string[]>(ACTIVE_FIELD_USERS_KEY);
-  if (!memberIds || memberIds.length === 0) {
-    return { team: [], serverTime };
-  }
-
-  const keys = memberIds.map((id) => userLocationKey(id));
-  const payloads = await client.mget<(LiveLocationPayload | null)[]>(...keys);
-
-  const expiredIds: string[] = [];
-  const team: LiveTeamViewItem[] = [];
-
-  for (let i = 0; i < memberIds.length; i++) {
-    const memberId = memberIds[i]!;
-    const raw = payloads[i];
-    if (!raw) {
-      expiredIds.push(memberId);
-      continue;
+  try {
+    const memberIds = await client.smembers<string[]>(ACTIVE_FIELD_USERS_KEY);
+    if (!memberIds || memberIds.length === 0) {
+      return { team: [], serverTime };
     }
 
-    const updatedAtIso = raw.timestamp
-      ? new Date(raw.timestamp).toISOString()
-      : null;
+    const keys = memberIds.map((id) => userLocationKey(id));
+    const payloads = await client.mget<(LiveLocationPayload | null)[]>(...keys);
 
-    team.push({
-      id: raw.userId || memberId,
-      firstName: raw.firstName || "Field",
-      lastName: raw.lastName || "User",
-      employeeCode: raw.employeeCode ?? null,
-      email: raw.email || "",
-      profilePhoto: raw.profilePhoto ?? null,
-      role: raw.role || "Employee",
-      branchId: raw.branchId ?? null,
-      tracking: {
-        lastLatitude: raw.lat ?? null,
-        lastLongitude: raw.lng ?? null,
-        lastAccuracy: raw.accuracy ?? null,
-        lastHeading: raw.heading ?? null,
-        lastSpeed: raw.speed ?? null,
-        lastUpdatedAt: updatedAtIso,
-        locationPermissionStatus:
-          raw.locationPermissionStatus ?? (raw.gpsPending ? "pending" : "granted"),
-        isOnline: raw.isOnline ?? !raw.gpsPending,
-        isLockedOut: raw.isLockedOut ?? false,
-        lockoutReason: raw.lockoutReason ?? null,
-        statusBadge:
-          raw.statusBadge ??
-          (raw.isLockedOut
-            ? "LOCKED_OUT"
-            : raw.gpsPending
-              ? "OFFLINE_BUFFERING"
-              : "ONLINE_TRACKING"),
-      },
-    });
+    const expiredIds: string[] = [];
+    const team: LiveTeamViewItem[] = [];
+
+    for (let i = 0; i < memberIds.length; i++) {
+      const memberId = memberIds[i]!;
+      const raw = payloads[i];
+      if (!raw) {
+        expiredIds.push(memberId);
+        continue;
+      }
+
+      const updatedAtIso = raw.timestamp
+        ? new Date(raw.timestamp).toISOString()
+        : null;
+
+      team.push({
+        id: raw.userId || memberId,
+        firstName: raw.firstName || "Field",
+        lastName: raw.lastName || "User",
+        employeeCode: raw.employeeCode ?? null,
+        email: raw.email || "",
+        profilePhoto: raw.profilePhoto ?? null,
+        role: raw.role || "Employee",
+        branchId: raw.branchId ?? null,
+        tracking: {
+          lastLatitude: raw.lat ?? null,
+          lastLongitude: raw.lng ?? null,
+          lastAccuracy: raw.accuracy ?? null,
+          lastHeading: raw.heading ?? null,
+          lastSpeed: raw.speed ?? null,
+          lastUpdatedAt: updatedAtIso,
+          locationPermissionStatus:
+            raw.locationPermissionStatus ?? (raw.gpsPending ? "pending" : "granted"),
+          isOnline: raw.isOnline ?? !raw.gpsPending,
+          isLockedOut: raw.isLockedOut ?? false,
+          lockoutReason: raw.lockoutReason ?? null,
+          statusBadge:
+            raw.statusBadge ??
+            (raw.isLockedOut
+              ? "LOCKED_OUT"
+              : raw.gpsPending
+                ? "OFFLINE_BUFFERING"
+                : "ONLINE_TRACKING"),
+        },
+      });
+    }
+
+    if (expiredIds.length > 0) {
+      await client.srem(ACTIVE_FIELD_USERS_KEY, ...expiredIds).catch((err) => {
+        console.warn("[Redis] Lazy SREM cleanup warning:", err);
+      });
+    }
+
+    return { team, serverTime };
+  } catch (err) {
+    console.error("[Redis] readLiveTelemetryFromRedis failed:", err);
+    return { team: [], serverTime };
   }
-
-  if (expiredIds.length > 0) {
-    await client.srem(ACTIVE_FIELD_USERS_KEY, ...expiredIds).catch((err) => {
-      console.warn("[Redis] Lazy SREM cleanup warning:", err);
-    });
-  }
-
-  return { team, serverTime };
 }
