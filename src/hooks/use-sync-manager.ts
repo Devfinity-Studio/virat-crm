@@ -9,6 +9,7 @@ export function useSyncManager() {
   const [pendingCount, setPendingCount] = useState(0);
 
   const createSale = api.sales.createSale.useMutation();
+  const updateSale = api.sales.updateSale.useMutation();
   const createReplacement = api.replacements.createReplacement.useMutation();
 
   const updateCount = useCallback(async () => {
@@ -29,6 +30,8 @@ export function useSyncManager() {
       try {
         if (op.type === "createSale") {
           await createSale.mutateAsync(op.data as any); // eslint-disable-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any
+        } else if (op.type === "updateSale") {
+          await updateSale.mutateAsync(op.data as any); // eslint-disable-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any
         } else if (op.type === "createReplacement") {
           await createReplacement.mutateAsync(op.data as any); // eslint-disable-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any
         }
@@ -45,7 +48,7 @@ export function useSyncManager() {
 
     await updateCount();
     setIsSyncing(false);
-  }, [createSale, createReplacement, isSyncing, updateCount]);
+  }, [createSale, updateSale, createReplacement, isSyncing, updateCount]);
 
   useEffect(() => {
     // Initial count
