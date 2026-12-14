@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createTRPCRouter, featureProtectedProcedure } from "@/server/api/trpc";
 import { TRPCError } from "@trpc/server";
+import { extractExecuteRows } from "@/server/lib/db-utils";
 import {
   sales,
   saleItems,
@@ -61,9 +62,9 @@ export const reportsRouter = createTRPCRouter({
         )
         SELECT id FROM subordinates;
       `;
-      const rows = (await ctx.db.execute(descendantsQuery)) as unknown as {
-        id: string;
-      }[];
+      const rows = extractExecuteRows<{ id: string }>(
+        await ctx.db.execute(descendantsQuery),
+      );
       const teamIds = rows.map((r) => String(r.id));
       if (teamIds.length === 0) {
         if (currentUser.branchId) {
@@ -1486,10 +1487,10 @@ export const reportsRouter = createTRPCRouter({
       ]);
 
       const set = new Set<string>();
-      for (const row of saleMonths as unknown as { m: string | null }[]) {
+      for (const row of extractExecuteRows<{ m: string | null }>(saleMonths)) {
         if (row.m) set.add(row.m);
       }
-      for (const row of reportMonths as unknown as { m: string | null }[]) {
+      for (const row of extractExecuteRows<{ m: string | null }>(reportMonths)) {
         if (row.m) set.add(row.m);
       }
       return Array.from(set).sort((a, b) => b.localeCompare(a));

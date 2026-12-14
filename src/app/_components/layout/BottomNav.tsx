@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, MapPin, FileText, User, Map, Users, LayoutDashboard, Bell } from "lucide-react";
@@ -24,6 +25,11 @@ export function BottomNav() {
 }
 
 function BottomNavContent({ pathname }: { pathname: string }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const { data: user } = api.users.getMe.useQuery(undefined, {
     staleTime: 5 * 60_000,
   });
@@ -31,7 +37,7 @@ function BottomNavContent({ pathname }: { pathname: string }) {
   const { data: unreadAlerts } = api.location.getAdminAlerts.useQuery(
     { limit: 20 },
     {
-      enabled: user?.role === "Admin" || user?.role === "Developer",
+      enabled: mounted && (user?.role === "Admin" || user?.role === "Developer"),
       staleTime: 60_000,
       refetchInterval: () =>
         typeof document !== "undefined" &&
@@ -43,7 +49,7 @@ function BottomNavContent({ pathname }: { pathname: string }) {
 
   const unreadCount = unreadAlerts?.filter((a) => !a.isRead).length ?? 0;
 
-  const isAdmin = user?.role === "Admin" || user?.role === "Developer";
+  const isAdmin = mounted && (user?.role === "Admin" || user?.role === "Developer");
 
   // Role-Aware Navigation Tabs (Maximum 4 items per UX rule)
   const tabs = isAdmin

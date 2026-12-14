@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createTRPCRouter, featureProtectedProcedure } from "@/server/api/trpc";
+import { extractExecuteRows } from "@/server/lib/db-utils";
 import { leaves } from "@/server/db/schema/leaves";
 import { eq, sql, inArray } from "drizzle-orm";
 import { sendNotificationToUser } from "@/server/lib/push";
@@ -57,7 +58,9 @@ export const leavesRouter = createTRPCRouter({
       SELECT id FROM subordinates;
     `;
 
-    const rows = await ctx.db.execute(descendantsQuery);
+    const rows = extractExecuteRows<{ id: string }>(
+      await ctx.db.execute(descendantsQuery),
+    );
     const descendantIds = rows.map((row) => String(row.id));
     const allowedIds = [ctx.dbUser.id, ...descendantIds];
 
@@ -98,7 +101,9 @@ export const leavesRouter = createTRPCRouter({
           SELECT id FROM subordinates WHERE id = ${targetLeave.userId} LIMIT 1;
         `;
 
-        const rows = await ctx.db.execute(descendantsQuery);
+        const rows = extractExecuteRows<{ id: string }>(
+          await ctx.db.execute(descendantsQuery),
+        );
         if (rows.length === 0) {
           throw new Error("Unauthorized");
         }

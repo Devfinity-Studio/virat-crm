@@ -76,7 +76,12 @@ export function DashboardView({
       { enabled: !!user?.role, staleTime: 5 * 60_000 },
     );
 
+  const [mounted, setMounted] = useState(false);
   const [onlineAgentsCount, setOnlineAgentsCount] = useState(0);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!isManager) return;
@@ -107,7 +112,7 @@ export function DashboardView({
   }, [isManager]);
 
   const getIsFeatureEnabled = (key: string) => {
-    if (permissionsLoading) return true;
+    if (!mounted || permissionsLoading) return true;
     if (user?.role === "Developer") return true;
     const p = rolePermissions?.find((p) => p.featureKey === key);
     if (p) return p.isEnabled;
@@ -534,7 +539,7 @@ export function DashboardView({
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
               All Modules &amp; Tools
             </h3>
-            {permissionsLoading ? (
+            {!mounted || permissionsLoading ? (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                 {Array.from({ length: 8 }).map((_, idx) => (
                   <Skeleton key={idx} className="h-24 w-full rounded-xl" />

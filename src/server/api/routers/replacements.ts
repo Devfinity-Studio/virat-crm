@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createTRPCRouter, featureProtectedProcedure } from "@/server/api/trpc";
+import { extractExecuteRows } from "@/server/lib/db-utils";
 import { replacements, sales, replacementItems } from "@/server/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { sendNotificationToUser } from "@/server/lib/push";
@@ -48,7 +49,9 @@ export const replacementsRouter = createTRPCRouter({
           SELECT id FROM subordinates WHERE id = ${originalSale.userId} LIMIT 1;
         `;
 
-        const rows = await ctx.db.execute(descendantsQuery);
+        const rows = extractExecuteRows<{ id: string }>(
+          await ctx.db.execute(descendantsQuery),
+        );
         if (rows.length === 0) {
           throw new TRPCError({
             code: "FORBIDDEN",
