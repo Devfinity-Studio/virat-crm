@@ -18,8 +18,33 @@ import {
   TrendingUp,
   Wallet,
   Printer,
+  Check,
+  ChevronsUpDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Skeleton } from "@/components/ui/skeleton";
+import { RoutePageSkeleton } from "@/components/ui/app-skeletons";
 import {
   generateSalesXLSX,
   generateAttendanceXLSX,
@@ -71,14 +96,7 @@ export default function ReportsPage() {
     <Suspense
       fallback={
         <DashboardLayout>
-          <div className="flex h-[400px] w-full items-center justify-center rounded-xl border border-gray-100 bg-gray-50">
-            <div className="text-center">
-              <div className="mx-auto mb-2 h-8 w-8 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-              <p className="animate-pulse text-xs font-medium text-gray-500">
-                Loading reports context...
-              </p>
-            </div>
-          </div>
+          <RoutePageSkeleton />
         </DashboardLayout>
       }
     >
@@ -267,22 +285,24 @@ function ReportsPageContent() {
                     </span>
                   </div>
                   {scope === "branch" ? (
-                    <select
-                      value={branchId ?? ""}
-                      onChange={(e) =>
-                        setBranchId(
-                          e.target.value ? Number(e.target.value) : null,
-                        )
+                    <Select
+                      value={branchId !== null ? String(branchId) : "__ALL__"}
+                      onValueChange={(v) =>
+                        setBranchId(v === "__ALL__" ? null : Number(v))
                       }
-                      className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-800 focus:ring-2 focus:ring-green-500"
                     >
-                      <option value="">All Branches</option>
-                      {branches.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="w-full rounded-xl border-slate-200 bg-white">
+                        <SelectValue placeholder="All Branches" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__ALL__">All Branches</SelectItem>
+                        {branches.map((b) => (
+                          <SelectItem key={b.id} value={String(b.id)}>
+                            {b.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   ) : (
                     <TargetUserSelect
                       targetId={targetId}
@@ -298,9 +318,11 @@ function ReportsPageContent() {
                 <StatCard
                   title="Forecasted Next Month"
                   value={
-                    isForecastLoading
-                      ? "Analyzing..."
-                      : `₹${(forecastData?.stats.nextMonthRevenue ?? 0).toLocaleString("en-IN")}`
+                    isForecastLoading ? (
+                      <Skeleton className="mt-1 h-7 w-28 rounded" />
+                    ) : (
+                      `₹${(forecastData?.stats.nextMonthRevenue ?? 0).toLocaleString("en-IN")}`
+                    )
                   }
                   icon={TrendingUp}
                   color="blue"
@@ -308,9 +330,11 @@ function ReportsPageContent() {
                 <StatCard
                   title="Historical Monthly Trend"
                   value={
-                    isForecastLoading
-                      ? "Analyzing..."
-                      : `${(forecastData?.stats.trend ?? 0) >= 0 ? "+" : ""}${forecastData?.stats.trend ?? 0}%`
+                    isForecastLoading ? (
+                      <Skeleton className="mt-1 h-7 w-20 rounded" />
+                    ) : (
+                      `${(forecastData?.stats.trend ?? 0) >= 0 ? "+" : ""}${forecastData?.stats.trend ?? 0}%`
+                    )
                   }
                   icon={BarChart3}
                   color="purple"
@@ -318,9 +342,11 @@ function ReportsPageContent() {
                 <StatCard
                   title="Prediction Confidence"
                   value={
-                    isForecastLoading
-                      ? "Analyzing..."
-                      : `${forecastData?.stats.confidence ?? 50}% R² Score`
+                    isForecastLoading ? (
+                      <Skeleton className="mt-1 h-7 w-24 rounded" />
+                    ) : (
+                      `${forecastData?.stats.confidence ?? 50}% R² Score`
+                    )
                   }
                   icon={CheckCircle2}
                   color="green"
@@ -328,7 +354,7 @@ function ReportsPageContent() {
               </div>
 
               {/* Sales Forecast Chart */}
-              <div className="space-y-6 rounded-3xl border border-gray-100 bg-white p-8 shadow-sm">
+              <div className="space-y-6 rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">
                 <div>
                   <h3 className="flex items-center space-x-2 text-xl font-bold text-gray-900">
                     <TrendingUp className="h-6 w-6 text-blue-600" />
@@ -342,14 +368,7 @@ function ReportsPageContent() {
 
                 <div className="h-[400px] w-full pt-4">
                   {isForecastLoading ? (
-                    <div className="flex h-full items-center justify-center">
-                      <div className="text-center">
-                        <div className="mx-auto mb-2 h-8 w-8 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-                        <p className="text-xs font-medium text-gray-500">
-                          Running time-series projection algorithms...
-                        </p>
-                      </div>
-                    </div>
+                    <Skeleton className="h-full w-full rounded-2xl" />
                   ) : !forecastData ||
                     (forecastData.history.length === 0 &&
                       forecastData.forecast.length === 0) ? (
@@ -661,22 +680,24 @@ function ReportsPageContent() {
                     </span>
                   </div>
                   {scope === "branch" ? (
-                    <select
-                      value={branchId ?? ""}
-                      onChange={(e) =>
-                        setBranchId(
-                          e.target.value ? Number(e.target.value) : null,
-                        )
+                    <Select
+                      value={branchId !== null ? String(branchId) : "__ALL__"}
+                      onValueChange={(v) =>
+                        setBranchId(v === "__ALL__" ? null : Number(v))
                       }
-                      className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-800 focus:ring-2 focus:ring-green-500"
                     >
-                      <option value="">All Branches</option>
-                      {branches.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="w-full rounded-xl border-slate-200 bg-white">
+                        <SelectValue placeholder="All Branches" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__ALL__">All Branches</SelectItem>
+                        {branches.map((b) => (
+                          <SelectItem key={b.id} value={String(b.id)}>
+                            {b.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   ) : (
                     <TargetUserSelect
                       targetId={targetId}
@@ -1625,7 +1646,7 @@ function StatCard({
   color,
 }: {
   title: string;
-  value: string | number;
+  value: React.ReactNode;
   icon: LucideIcon;
   color: string;
 }) {
@@ -1647,7 +1668,7 @@ function StatCard({
         <p className="text-xs font-bold tracking-wider text-gray-400 uppercase">
           {title}
         </p>
-        <p className="text-2xl font-bold text-gray-900">{value}</p>
+        <div className="text-2xl font-bold text-gray-900 tabular-nums">{value}</div>
       </div>
     </div>
   );
@@ -1668,78 +1689,69 @@ function TargetUserSelect({
     employeeCode: string | null;
   }>;
 }) {
-  const [searchTerm, setSearchTerm] = useState("");
   const [isOpen, setIsOpen] = useState(false);
-
-  if (targetId && !searchTerm && !isOpen) {
-    const u = selectableUsers?.find((x) => x.id === targetId);
-    if (u) {
-      setSearchTerm(`${u.firstName} ${u.lastName ?? ""}`.trim());
-    }
-  }
-
-  const filteredUsers = selectableUsers?.filter((u) => {
-    const name = `${u.firstName} ${u.lastName ?? ""}`.toLowerCase();
-    const code = u.employeeCode?.toLowerCase() ?? "";
-    const term = searchTerm.toLowerCase();
-    return name.includes(term) || code.includes(term);
-  });
+  const selectedUser = selectableUsers?.find((u) => u.id === targetId);
 
   return (
-    <div className="relative">
-      <input
-        type="text"
-        value={searchTerm}
-        onChange={(e) => {
-          setSearchTerm(e.target.value);
-          setIsOpen(true);
-        }}
-        onFocus={() => setIsOpen(true)}
-        placeholder="Search by name or employee code..."
-        className="w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm focus:ring-2 focus:ring-green-500"
-      />
-      {isOpen && (
-        <div className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-gray-100 bg-white shadow-lg">
-          <button
-            onClick={() => {
-              setTargetId(null);
-              setSearchTerm("");
-              setIsOpen(false);
-            }}
-            className="w-full px-4 py-3 text-left text-sm hover:bg-gray-50 border-b border-gray-50"
-          >
-            <div className="font-semibold text-gray-700">Current User (Self)</div>
-          </button>
-          {filteredUsers?.length === 0 ? (
-            <div className="px-4 py-3 text-sm text-gray-500">No users found.</div>
-          ) : (
-            filteredUsers?.map((u) => (
-              <button
-                key={u.id}
-                onClick={() => {
-                  setTargetId(u.id);
-                  setSearchTerm(`${u.firstName} ${u.lastName ?? ""}`.trim());
+    <Popover open={isOpen} onOpenChange={setIsOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          role="combobox"
+          aria-expanded={isOpen}
+          className="h-10 w-full justify-between rounded-xl border-slate-200 bg-white px-3 text-sm font-medium text-slate-800"
+        >
+          <span className="truncate">
+            {selectedUser
+              ? `${selectedUser.firstName} ${selectedUser.lastName ?? ""}`.trim()
+              : "Current User (Self)"}
+          </span>
+          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 text-slate-400" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] min-w-[260px] p-0">
+        <Command>
+          <CommandInput placeholder="Search by name or employee code..." />
+          <CommandList>
+            <CommandEmpty>No users found.</CommandEmpty>
+            <CommandGroup>
+              <CommandItem
+                value="__SELF__ Current User Self"
+                onSelect={() => {
+                  setTargetId(null);
                   setIsOpen(false);
                 }}
-                className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 border-b border-gray-50 last:border-0"
+                className="cursor-pointer justify-between"
               >
-                <div className="font-medium text-gray-800">
-                  {u.firstName} {u.lastName} <span className="text-xs font-normal text-gray-500">({u.role})</span>
-                </div>
-                {u.employeeCode && (
-                  <div className="text-xs text-gray-400 mt-0.5">Code: {u.employeeCode}</div>
-                )}
-              </button>
-            ))
-          )}
-        </div>
-      )}
-      {isOpen && (
-        <div 
-          className="fixed inset-0 z-0" 
-          onClick={() => setIsOpen(false)} 
-        />
-      )}
-    </div>
+                <span className="font-semibold text-slate-700">Current User (Self)</span>
+                <Check className={cn("h-4 w-4 text-[#2563EB]", targetId === null ? "opacity-100" : "opacity-0")} />
+              </CommandItem>
+              {selectableUsers?.map((u) => (
+                <CommandItem
+                  key={u.id}
+                  value={`${u.firstName} ${u.lastName ?? ""} ${u.employeeCode ?? ""} ${u.role}`}
+                  onSelect={() => {
+                    setTargetId(u.id);
+                    setIsOpen(false);
+                  }}
+                  className="cursor-pointer justify-between"
+                >
+                  <div className="min-w-0 truncate">
+                    <div className="truncate font-medium text-slate-800">
+                      {u.firstName} {u.lastName} <span className="text-xs font-normal text-slate-500">({u.role})</span>
+                    </div>
+                    {u.employeeCode && (
+                      <div className="text-[11px] font-mono text-slate-400">Code: {u.employeeCode}</div>
+                    )}
+                  </div>
+                  <Check className={cn("h-4 w-4 shrink-0 text-[#2563EB]", targetId === u.id ? "opacity-100" : "opacity-0")} />
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }

@@ -25,6 +25,11 @@ export default async function Home() {
     redirect("/login");
   }
 
+  void api.users.getMe.prefetch();
+  if (user.role) {
+    void api.permissions.getForRole.prefetch({ role: user.role });
+  }
+
   const isManager =
     !!user?.permissions?.isManager || !!user?.permissions?.isAdmin;
 

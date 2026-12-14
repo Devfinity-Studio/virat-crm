@@ -13,6 +13,11 @@ import {
 } from "@/server/db/schema";
 import { eq, and, gte, lte, desc, asc } from "drizzle-orm";
 import { notifyAdmins } from "@/server/lib/monitoring";
+import {
+  getCachedAdminAlerts,
+  invalidateAdminAlertsCache,
+  invalidateUserContextCache,
+} from "@/server/lib/config-cache";
 
 export const locationRouter = createTRPCRouter({
   /**
@@ -104,6 +109,8 @@ export const locationRouter = createTRPCRouter({
         })
         .where(eq(users.id, employeeId));
 
+      await invalidateUserContextCache(employeeId);
+
       return { success: true, count: rowsToInsert.length };
     }),
 
@@ -184,6 +191,8 @@ export const locationRouter = createTRPCRouter({
           .where(eq(users.id, employeeId));
       }
 
+      await invalidateUserContextCache(employeeId);
+
       if (shouldLockOut) {
         const title = "Location Services Disabled";
         const message = `Alert: ${ctx.dbUser.firstName} ${ctx.dbUser.lastName} (${ctx.dbUser.employeeCode}) disabled location services and was logged out.`;
@@ -195,7 +204,10 @@ export const locationRouter = createTRPCRouter({
           message,
         });
 
-        await notifyAdmins(title, message);
+        await Promise.all([
+          invalidateAdminAlertsCache(),
+          notifyAdmins(title, message),
+        ]);
       }
 
       return { success: true };
@@ -249,7 +261,10 @@ export const locationRouter = createTRPCRouter({
         metadata: JSON.stringify({ reason }),
       });
 
-      await notifyAdmins(title, message);
+      await Promise.all([
+        invalidateAdminAlertsCache(),
+        notifyAdmins(title, message),
+      ]);
 
       return { success: true };
     }),
@@ -297,7 +312,10 @@ export const locationRouter = createTRPCRouter({
         metadata: JSON.stringify(input),
       });
 
-      await notifyAdmins(title, message);
+      await Promise.all([
+        invalidateAdminAlertsCache(),
+        notifyAdmins(title, message),
+      ]);
 
       return { success: true };
     }),
@@ -307,50 +325,47 @@ export const locationRouter = createTRPCRouter({
    * RBAC: Strictly ADMIN or DEVELOPER role. Non-admins receive 403 Forbidden.
    */
   getLiveTeam: adminProcedure.query(async ({ ctx }) => {
-    // Fetch all active employees/users
-    const allEmployees = await ctx.db.query.users.findMany({
-      where: eq(users.isActive, true),
-      with: {
-        branch: true,
-      },
-      columns: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        employeeCode: true,
-        email: true,
-        profilePhoto: true,
-        role: true,
-        branchId: true,
-        lastLat: true,
-        lastLng: true,
-        lastActiveAt: true,
-        connectivityStatus: true,
-      },
-    });
-
-    const trackingStatuses =
-      await ctx.db.query.employeeTrackingStatus.findMany();
+    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [allEmployees, trackingStatuses, latestLocations] = await Promise.all([
+      ctx.db.query.users.findMany({
+        where: eq(users.isActive, true),
+        with: {
+          branch: true,
+        },
+        columns: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          employeeCode: true,
+          email: true,
+          profilePhoto: true,
+          role: true,
+          branchId: true,
+          lastLat: true,
+          lastLng: true,
+          lastActiveAt: true,
+          connectivityStatus: true,
+        },
+      }),
+      ctx.db.query.employeeTrackingStatus.findMany(),
+      ctx.db
+        .select({
+          employeeId: employeeLocations.employeeId,
+          latitude: employeeLocations.latitude,
+          longitude: employeeLocations.longitude,
+          accuracy: employeeLocations.accuracy,
+          speed: employeeLocations.speed,
+          heading: employeeLocations.heading,
+          recordedAt: employeeLocations.recordedAt,
+        })
+        .from(employeeLocations)
+        .where(gte(employeeLocations.recordedAt, twentyFourHoursAgo))
+        .orderBy(desc(employeeLocations.recordedAt))
+        .limit(500),
+    ]);
     const statusMap = new Map(
       trackingStatuses.map((s) => [s.employeeId, s]),
     );
-
-    // Fetch bounded latest location points (last 24h, capped) as fallback
-    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const latestLocations = await ctx.db
-      .select({
-        employeeId: employeeLocations.employeeId,
-        latitude: employeeLocations.latitude,
-        longitude: employeeLocations.longitude,
-        accuracy: employeeLocations.accuracy,
-        speed: employeeLocations.speed,
-        heading: employeeLocations.heading,
-        recordedAt: employeeLocations.recordedAt,
-      })
-      .from(employeeLocations)
-      .where(gte(employeeLocations.recordedAt, twentyFourHoursAgo))
-      .orderBy(desc(employeeLocations.recordedAt))
-      .limit(500);
 
     const latestLocationMap = new Map<string, (typeof latestLocations)[0]>();
     for (const loc of latestLocations) {
@@ -540,25 +555,7 @@ export const locationRouter = createTRPCRouter({
       const limit = input?.limit ?? 50;
       const unreadOnly = input?.unreadOnly ?? false;
 
-      const filters = unreadOnly ? eq(adminAlerts.isRead, false) : undefined;
-
-      const alerts = await ctx.db.query.adminAlerts.findMany({
-        where: filters,
-        orderBy: [desc(adminAlerts.createdAt)],
-        limit,
-        with: {
-          employee: {
-            columns: {
-              id: true,
-              firstName: true,
-              lastName: true,
-              employeeCode: true,
-            },
-          },
-        },
-      });
-
-      return alerts;
+      return getCachedAdminAlerts(ctx.db, limit, unreadOnly);
     }),
 
   /**
@@ -571,6 +568,7 @@ export const locationRouter = createTRPCRouter({
         .update(adminAlerts)
         .set({ isRead: true })
         .where(eq(adminAlerts.id, input.alertId));
+      await invalidateAdminAlertsCache();
       return { success: true };
     }),
 });

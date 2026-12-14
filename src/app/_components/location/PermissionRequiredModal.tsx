@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import {
@@ -139,7 +140,8 @@ export function PermissionRequiredModal({ isOpen, onGranted }: Props) {
       if (Capacitor.isNativePlatform()) {
         await BackgroundLocationGuard.openAppSettings();
       } else {
-        alert("Please allow location in your browser settings.");
+        setErrorMessage("Please allow location permissions in your browser settings.");
+        toast.info("Please allow location in your browser settings.");
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);

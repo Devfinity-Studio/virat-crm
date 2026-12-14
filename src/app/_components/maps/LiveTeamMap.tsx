@@ -134,11 +134,18 @@ export default function LiveTeamMap() {
     return () => clearInterval(interval);
   }, [refetchTeam]);
 
-  // Poll alerts every 45 seconds (visibility-aware)
+  // Poll alerts every 120 seconds (visibility-aware, cached in Redis)
   const { data: alerts = [], refetch: refetchAlerts } =
     api.location.getAdminAlerts.useQuery(
       { limit: 30, unreadOnly: false },
-      { refetchInterval: 45000 },
+      {
+        staleTime: 60_000,
+        refetchInterval: () =>
+          typeof document !== "undefined" &&
+          document.visibilityState === "visible"
+            ? 120_000
+            : false,
+      },
     );
 
   const markAlertReadMutation = api.location.markAlertRead.useMutation({
@@ -807,7 +814,7 @@ export default function LiveTeamMap() {
 
         {/* Alerts Slideout Feed Panel */}
         {showAlertsPanel && (
-          <div className="absolute top-0 right-0 bottom-0 z-[1100] w-full sm:w-88 border-l border-slate-200 bg-white shadow-2xl transition-all">
+          <div className="absolute top-0 right-0 bottom-0 z-[1200] w-full sm:w-88 border-l border-slate-200 bg-white shadow-2xl transition-all">
             <div className="flex items-center justify-between border-b border-slate-200 p-4">
               <div className="flex items-center gap-2">
                 <ShieldAlert className="h-5 w-5 text-red-600" />
@@ -887,7 +894,7 @@ export default function LiveTeamMap() {
             left: pinContextMenu.x,
           }}
           onClick={(e) => e.stopPropagation()}
-          className="z-[9999] w-56 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+          className="z-[1250] w-56 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
         >
           <div className="border-b border-slate-100 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800">
             {pinContextMenu.emp.firstName} {pinContextMenu.emp.lastName}

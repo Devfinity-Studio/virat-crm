@@ -4,6 +4,7 @@ import { api } from "@/trpc/react";
 import { ShieldAlert, Lock, Home } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { RoutePageSkeleton } from "@/components/ui/app-skeletons";
 
 interface FeatureGateProps {
   featureKey: string;
@@ -18,11 +19,14 @@ export function FeatureGate({
   fallback,
   className,
 }: FeatureGateProps) {
-  const { data: user, isLoading: userLoading } = api.users.getMe.useQuery();
+  const { data: user, isLoading: userLoading } = api.users.getMe.useQuery(
+    undefined,
+    { staleTime: 5 * 60_000 },
+  );
   const { data: rolePermissions, isLoading: permissionsLoading } =
     api.permissions.getForRole.useQuery(
       { role: user?.role ?? "Employee" },
-      { enabled: !!user?.role },
+      { enabled: !!user?.role, staleTime: 5 * 60_000 },
     );
 
   const isLoading = userLoading || permissionsLoading;
@@ -37,9 +41,8 @@ export function FeatureGate({
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[400px] animate-pulse flex-col items-center justify-center space-y-4">
-        <div className="h-12 w-12 rounded-full bg-gray-100" />
-        <div className="h-4 w-48 rounded bg-gray-100" />
+      <div className="py-2">
+        <RoutePageSkeleton />
       </div>
     );
   }

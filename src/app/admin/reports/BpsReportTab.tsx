@@ -17,6 +17,21 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { TableSkeleton } from "@/components/ui/app-skeletons";
 import { generateBpsWorkbookXLSX } from "@/lib/bps-excel";
 import { toast } from "sonner";
 
@@ -258,22 +273,26 @@ export function BpsReportTab() {
       {/* Controls Bar */}
       <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
-            <Building2 className="h-4 w-4 text-slate-500" />
-            <select
-              value={branchId ?? ""}
-              onChange={(e) =>
-                setBranchId(e.target.value ? Number(e.target.value) : undefined)
+          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1">
+            <Building2 className="h-4 w-4 shrink-0 text-slate-500" />
+            <Select
+              value={branchId !== undefined ? String(branchId) : "__ALL__"}
+              onValueChange={(v) =>
+                setBranchId(v === "__ALL__" ? undefined : Number(v))
               }
-              className="bg-transparent text-sm font-medium text-slate-800 outline-none"
             >
-              <option value="">All Branches</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="h-8 border-0 bg-transparent px-1 text-sm font-medium text-slate-800 shadow-none focus:ring-0">
+                <SelectValue placeholder="All Branches" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__ALL__">All Branches</SelectItem>
+                {branches.map((b) => (
+                  <SelectItem key={b.id} value={String(b.id)}>
+                    {b.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1">
@@ -362,12 +381,7 @@ export function BpsReportTab() {
       )}
 
       {isLoading ? (
-        <div className="flex h-64 items-center justify-center rounded-2xl border border-slate-200 bg-white">
-          <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
-          <span className="ml-2 text-sm text-slate-500">
-            Computing Branch Performance Statement...
-          </span>
-        </div>
+        <TableSkeleton rows={6} cols={8} />
       ) : !bps ? null : (
         <>
           {/* Summary KPI Strip */}
@@ -755,114 +769,119 @@ export function BpsReportTab() {
         </>
       )}
 
-      {/* Admin Add BPS Entry Modal with Live Auto-Calculations */}
-      {isAddOpen && bps && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-6 py-4">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  Add BPS Entry
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Select GL & Employee, Doc Month, and enter PMD, Demo,
-                  Customer, Revenue, Fresh Advance & Old Advance.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsAddOpen(false)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-200"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      {/* Admin Add BPS Entry Dialog with Live Auto-Calculations */}
+      <Dialog
+        open={isAddOpen && !!bps}
+        onOpenChange={(open) => {
+          if (!open) setIsAddOpen(false);
+        }}
+      >
+        <DialogContent className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden p-0">
+          <DialogHeader className="border-b border-slate-200 bg-slate-50 px-6 py-4">
+            <DialogTitle className="text-lg font-bold text-slate-900">
+              Add BPS Entry
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Select GL &amp; Employee, Doc Month, and enter PMD, Demo, Customer,
+              Revenue, Fresh Advance &amp; Old Advance.
+            </DialogDescription>
+          </DialogHeader>
 
-            <form
-              onSubmit={handleSaveEntry}
-              className="flex-1 space-y-6 overflow-y-auto p-6"
-            >
-              {/* GL, Employee & Doc Month */}
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Branch
-                  </label>
-                  <select
-                    value={entryBranchId}
-                    onChange={(e) => {
-                      setEntryBranchId(Number(e.target.value));
-                      setEntryGlId("");
-                      setEntryUserId("");
-                    }}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-                  >
+          <form
+            onSubmit={handleSaveEntry}
+            className="flex-1 space-y-6 overflow-y-auto p-6"
+          >
+            {/* GL, Employee & Doc Month */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Branch
+                </label>
+                <Select
+                  value={String(entryBranchId)}
+                  onValueChange={(v) => {
+                    setEntryBranchId(Number(v));
+                    setEntryGlId("");
+                    setEntryUserId("");
+                  }}
+                >
+                  <SelectTrigger className="w-full rounded-xl bg-white text-sm">
+                    <SelectValue placeholder="Select Branch" />
+                  </SelectTrigger>
+                  <SelectContent>
                     {branches.map((b) => (
-                      <option key={b.id} value={b.id}>
+                      <SelectItem key={b.id} value={String(b.id)}>
                         {b.name}
-                      </option>
+                      </SelectItem>
                     ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Doc Month *
-                  </label>
-                  <Input
-                    type="month"
-                    required
-                    value={entryDocMonth}
-                    onChange={(e) => setEntryDocMonth(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    GL Name *
-                  </label>
-                  <select
-                    required
-                    value={entryGlId}
-                    onChange={(e) => {
-                      setEntryGlId(e.target.value);
-                      setEntryUserId("");
-                    }}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="">Select GL...</option>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Doc Month *
+                </label>
+                <Input
+                  type="month"
+                  required
+                  value={entryDocMonth}
+                  onChange={(e) => setEntryDocMonth(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  GL Name *
+                </label>
+                <Select
+                  value={entryGlId || undefined}
+                  onValueChange={(v) => {
+                    setEntryGlId(v);
+                    setEntryUserId("");
+                  }}
+                >
+                  <SelectTrigger className="w-full rounded-xl bg-white text-sm">
+                    <SelectValue placeholder="Select GL..." />
+                  </SelectTrigger>
+                  <SelectContent>
                     {(glUsersData?.gls ?? []).map((gl) => (
-                      <option key={gl.id} value={gl.id}>
+                      <SelectItem key={gl.id} value={gl.id}>
                         {gl.firstName} {gl.lastName}{" "}
                         {gl.employeeCode ? `(${gl.employeeCode})` : ""}
-                      </option>
+                      </SelectItem>
                     ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Employee (Under Selected GL) *
-                  </label>
-                  <select
-                    required
-                    disabled={!entryGlId}
-                    value={entryUserId}
-                    onChange={(e) => setEntryUserId(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-400"
-                  >
-                    <option value="">
-                      {entryGlId
-                        ? employeesUnderSelectedGl.length > 0
-                          ? "Select Employee..."
-                          : "No employees under this GL"
-                        : "Select a GL first..."}
-                    </option>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">
+                  Employee (Under Selected GL) *
+                </label>
+                <Select
+                  disabled={!entryGlId}
+                  value={entryUserId || undefined}
+                  onValueChange={setEntryUserId}
+                >
+                  <SelectTrigger className="w-full rounded-xl bg-white text-sm disabled:bg-slate-100 disabled:text-slate-400">
+                    <SelectValue
+                      placeholder={
+                        entryGlId
+                          ? employeesUnderSelectedGl.length > 0
+                            ? "Select Employee..."
+                            : "No employees under this GL"
+                          : "Select a GL first..."
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
                     {employeesUnderSelectedGl.map((u) => (
-                      <option key={u.id} value={u.id}>
+                      <SelectItem key={u.id} value={u.id}>
                         {u.firstName} {u.lastName}{" "}
                         {u.employeeCode ? `(${u.employeeCode})` : ""}
-                      </option>
+                      </SelectItem>
                     ))}
-                  </select>
-                </div>
+                  </SelectContent>
+                </Select>
+              </div>
               </div>
 
               {/* Core 6 Fields: PMD, Demo, Customer, Revenue, Fresh Advance, Old Advance */}
@@ -1011,7 +1030,7 @@ export function BpsReportTab() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {bps.catalog.plants.map((p) => {
+                      {(bps?.catalog.plants ?? []).map((p) => {
                         const q = plantQtys[p.id] ?? {
                           single: 0,
                           disc: 0,
@@ -1075,7 +1094,10 @@ export function BpsReportTab() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {[...bps.catalog.singles, ...bps.catalog.combos].map(
+                      {(bps
+                        ? [...bps.catalog.singles, ...bps.catalog.combos]
+                        : []
+                      ).map(
                         (prod) => {
                           const q = otherQtys[prod.id] ?? {
                             qty: 0,
@@ -1159,9 +1181,8 @@ export function BpsReportTab() {
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

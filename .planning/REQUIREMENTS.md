@@ -68,6 +68,20 @@
 - **SIGNUP-02**: **Pending Approval Queue (No Immediate Login)**: Persist self-signup submissions into `virat-crm_signup_request` (`status: "Pending"`, bcrypt-hashed password) without creating active `virat-crm_user` login credentials, notify Admins, and secure public uploads via MIME allowlist & rate limiting.
 - **SIGNUP-03**: **Admin Approval Workflow in User Management**: Add a Pending Approvals tab in `/admin/users` to inspect applicant details and uploaded documents, optionally adjust role/branch/E-Code, and Approve (creating & saving login, managers, and documents) or Reject.
 
+## 11. Performance, Zero-Loop DB Efficiency, Skeletons & Stitch/ShadCN/Aceternity UI (`PERF-70-xx`, `SKEL-70-xx`, `UI-70-xx`)
+
+- **PERF-70-01**: **Neon Scale-to-Zero & Polling Loop Elimination**: Enable Neon endpoint auto-suspend (`suspend_timeout_seconds > 0` instead of `0` which kept compute running 24/7 — ~43.8 active hours mid-month), eliminate redundant/continuous DB-waking polling loops (`NotificationBell` duplicate 30s poll, `DashboardLayout` 30s `getUnreadSummary`, `BottomNav` desktop-mounted 60s `getAdminAlerts`, `LiveTeamMap` 45s poll, `developer/page.tsx` 10s/15s polls, `location-engine.ts` 60s persistence timer running for non-Employees), and route `/api/app-version` through Redis `getCachedSystemSettings` instead of direct Neon hits on APK resume.
+- **PERF-70-02**: **React Query & Auth/Config Caching**: Configure `src/trpc/query-client.ts` with `refetchOnWindowFocus: false`, explicit `gcTime`, and tiered `staleTime` for reference queries (`users.getMe`, `permissions.getForRole`, `inventory.getBranches`, `inventory.getProducts`, `users.getUsersForDropdown`); use Redis-cached `getCachedRolePermissionsMap` inside `permissions.getForRole`; prefetch SSR session/summary data cleanly for `<HydrateClient>`; and cache lightweight user session projection in Upstash Redis or avoid full-row `users` queries on read-only endpoints.
+- **PERF-70-03**: **SQL Batching, Parallelization & Column Projections**: Convert `Promise.all()` sequentially awaited queries (`analytics.getWorkforceSummary`, `location.getLiveTeam`, `notifications.getUnreadSummary`, `reports.getReportData`, `users`, `crm`, `developer`), batch `decrementInventoryStock` / `restoreInventoryStock` / `checkAndNotifyLowStock` / `bulkImportSrEmployees` / `batch-sync` loops into set-based/bulk inserts & updates, parallelize `reverseGeocode` batches, and strip full-user `with:` eager loads (preventing leaking `password` hashes and excess egress).
+- **PERF-70-04**: **Pagination & Bounded Queries**: Add explicit limits/pagination and SQL count projections (`SELECT count(*)`) to unbounded queries (`crm.getBranchCustomers`, `replacements`, `users.getAllUsers`, `users.getOrgTree`, `inventory`, `location.getLiveTeam`, `reports.getReportData`, `getBranchPerformanceStatement`, `admin/live-map` visit count, and `/api/export/*` + `/api/cron/mileage`).
+- **SKEL-70-01**: **Global Skeleton Architecture**: Replace empty `SkeletonProvider`, spinner-overlay `PageWrapper`, dummy `"ORD-000000"` placeholder rows (`sales/page.tsx`, `advances/page.tsx`), `Loader2` spinners, and plain `"Loading..."` strings with layout-matched ShadCN `<Skeleton>` components and route `loading.tsx` segments across all dashboards, tables, forms, modals, and print previews.
+- **SKEL-70-02**: **No-Flash KPI & Permission Loading**: Prevent `"0"` KPI flashes (`inventory`, `products`, `admin/reports`), false empty states (`LiveTeamMap`), and unguarded permission flickers (`admin/feature-access` unused `rolesLoading`) during initial fetch using proper `<Skeleton>` states.
+- **UI-70-01**: **Stitch MCP Design Alignment & CSS Cleanup**: Generate/sync Stitch UI screens via Stitch MCP (`projects/14542632693020697439` / `DESIGN.md` Royal Blue & Slate tokens), fix conflicting font/background overrides in `globals.css`, `DashboardLayout.tsx`, and `DesktopSidebar.tsx`, remove over-broad `min-h-11 min-w-11` inline button/link rules (`globals.css:131-136`) and `viewport` pinch-zoom lock (`layout.tsx`), and eliminate double nested page padding.
+- **UI-70-02**: **Install & Replace Self-Made Primitives with ShadCN UI**: Install missing ShadCN primitives (`alert-dialog`, `command`, `dropdown-menu`, `context-menu`, `progress`, `tooltip`, `separator`, `scroll-area`, `alert`, `drawer`) via `shadcn`; replace all 27 raw `<select>` elements with `<Select>`/`<Combobox>`, all 22 app `<table>` elements with `<Table>`, all 9 `fixed inset-0` modals + 4 overlays with `<Dialog>`/`<Sheet>`, manual menus/popovers (`NotificationBell`, `LiveTeamMap`, `admin/users`) with `<Popover>`/`<DropdownMenu>`/`<ContextMenu>`, native `confirm()`/`alert()` calls with `<AlertDialog>` + `sonner`, raw switches/tabs with `<Switch>`/`<Tabs>`, and `<datalist>` hacks / custom comboboxes (`EmployeeSearchCombobox`, `MultiSelectInput`, `TargetUserSelect`) with `<Command>` + `<Popover>`.
+- **UI-70-03**: **Aceternity UI Library Integration**: Install and configure Aceternity UI library components via `@aceternity` registry (or ShadCN-compatible Aceternity CLI) for high-craft UI surfaces—specifically Bento KPI metric grids (`DashboardView`, `inventory`, `products`), Aceternity `FileUpload` dropzones (`FileUploader`, `admin/imports`), and polished auth/hero surfaces (`login`, `signup`, `SuspendedView`, `AppVersionGate`).
+- **UI-70-04**: **Command Navigation & Micro-Interaction Polish**: Add ShadCN `<CommandDialog>` (`Cmd+K`) quick navigation across modules and standardize consistent `Card`/`Badge`/`Button`/`Input` styling and accessible touch targets cleanly.
+- **UI-70-05**: **Non-Destructive UX Preservation & Verification**: Preserve all ERP business logic, RBAC, offline sync, Android Capacitor permissions/location guards, and print layouts while verifying zero regressions via `tsc --noEmit`, `vitest run`, `build:vinext`, and visual/functional audit.
+
 ## Traceability
 
 | REQ-ID    | Phase | Status |
@@ -127,4 +141,22 @@
 | MAP-LOC-01  | 68  | [x]    |
 | MAP-LOC-02  | 68  | [x]    |
 | LOC-LOG-01  | 68  | [x]    |
+| CLN-PAGE-01 | 69  | [x]    |
+| CLN-BTN-01  | 69  | [x]    |
+| CLN-DB-01   | 69  | [x]    |
+| CLN-NAV-01  | 69  | [x]    |
+| CLN-FILE-01 | 69  | [x]    |
+| CLN-DEP-01  | 69  | [x]    |
+| CLN-ENV-01  | 69  | [x]    |
+| PERF-70-01  | 70  | [ ]    |
+| PERF-70-02  | 70  | [ ]    |
+| PERF-70-03  | 70  | [ ]    |
+| PERF-70-04  | 70  | [ ]    |
+| SKEL-70-01  | 70  | [ ]    |
+| SKEL-70-02  | 70  | [ ]    |
+| UI-70-01    | 70  | [ ]    |
+| UI-70-02    | 70  | [ ]    |
+| UI-70-03    | 70  | [ ]    |
+| UI-70-04    | 70  | [ ]    |
+| UI-70-05    | 70  | [ ]    |
 

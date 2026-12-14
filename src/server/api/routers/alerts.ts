@@ -16,6 +16,7 @@ export const alertsRouter = createTRPCRouter({
       // Find Admins
       const admins = await ctx.db.query.users.findMany({
         where: eq(users.role, "Admin"),
+        columns: { id: true },
       });
 
       const notifyPromises = admins.map((admin) =>

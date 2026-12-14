@@ -3,8 +3,11 @@ import LiveTeamMap from "@/app/_components/maps/LiveTeamMap";
 import { Users, MapPin, Activity } from "lucide-react";
 import { FeatureGate } from "@/app/_components/auth/FeatureGate";
 import { Suspense } from "react";
+import { MapSkeleton } from "@/components/ui/app-skeletons";
 import { readLiveTelemetryFromRedis } from "@/lib/redis";
 import { db } from "@/server/db";
+import { customerVisits } from "@/server/db/schema";
+import { eq, sql } from "drizzle-orm";
 import { format } from "date-fns";
 
 export const dynamic = "force-dynamic";
@@ -16,11 +19,11 @@ export default async function LiveMapPage() {
   ).length;
 
   const today = format(new Date(), "yyyy-MM-dd");
-  const visits = await db.query.customerVisits.findMany({
-    where: (visits, { eq }) => eq(visits.date, today),
-    columns: { id: true },
-  });
-  const totalVisitsCount = visits.length;
+  const [visitCountRow] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(customerVisits)
+    .where(eq(customerVisits.date, today));
+  const totalVisitsCount = visitCountRow?.count ?? 0;
   return (
     <DashboardLayout>
       <FeatureGate featureKey="live-map">
@@ -90,18 +93,7 @@ export default async function LiveMapPage() {
             </div>
           </div>
 
-          <Suspense
-            fallback={
-              <div className="flex h-[400px] w-full animate-pulse items-center justify-center rounded-xl border border-gray-100 bg-gray-50">
-                <div className="text-center">
-                  <div className="mx-auto mb-2 h-8 w-8 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-                  <p className="animate-pulse text-xs font-medium text-gray-500">
-                    Loading map container...
-                  </p>
-                </div>
-              </div>
-            }
-          >
+          <Suspense fallback={<MapSkeleton />}>
             <LiveTeamMap />
           </Suspense>
 

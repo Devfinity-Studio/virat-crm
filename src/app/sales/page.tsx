@@ -19,6 +19,17 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
+import { TableSkeleton } from "@/components/ui/app-skeletons";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -34,9 +45,7 @@ const FileGallery = dynamic(
   () => import("@/app/_components/ui/FileGallery").then((m) => m.FileGallery),
   {
     ssr: false,
-    loading: () => (
-      <div className="h-10 w-full animate-pulse rounded-lg bg-gray-50" />
-    ),
+    loading: () => <Skeleton className="h-10 w-full rounded-lg" />,
   },
 );
 
@@ -59,8 +68,11 @@ export default function SalesDashboard() {
   const [selectedSale, setSelectedSale] = useState<
     (typeof filteredSales)[number] | null
   >(null);
+  const [saleToDelete, setSaleToDelete] = useState<number | null>(null);
 
-  const { data: user } = api.users.getMe.useQuery();
+  const { data: user } = api.users.getMe.useQuery(undefined, {
+    staleTime: 5 * 60_000,
+  });
   const canApprove = user?.role === "Admin" || user?.role === "Manager";
 
   const {
@@ -83,7 +95,7 @@ export default function SalesDashboard() {
         void utils.reports.invalidate();
       },
       onError: (error) => {
-        alert(`Status update failed: ${error.message}`);
+        toast.error(`Status update failed: ${error.message}`);
       },
     });
 
@@ -276,7 +288,9 @@ export default function SalesDashboard() {
               </div>
             </div>
 
-            {filteredSales.length === 0 && !isLoading ? (
+            {isLoading ? (
+              <TableSkeleton rows={6} cols={5} />
+            ) : filteredSales.length === 0 ? (
               <Card className="flex flex-col items-center justify-center border-dashed bg-slate-50/50 p-12 text-center">
                 <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
                   <FileText className="h-6 w-6 text-slate-400" />
@@ -290,68 +304,62 @@ export default function SalesDashboard() {
               </Card>
             ) : (
               <div className="flex flex-col gap-3">
-                {/* List Layout for Dense Data */}
-                {(isLoading ? Array.from({ length: 6 }) : filteredSales).map(
-                  (saleItem, idx) => {
-                    const sale = saleItem as
-                      | (typeof filteredSales)[number]
-                      | undefined;
-                    return (
-                      <div
-                        key={sale?.id ?? idx}
-                        className="group flex cursor-pointer flex-col justify-between gap-3 border-b border-slate-100 py-2.5 px-4 transition-all hover:shadow-md active:scale-[0.99] sm:flex-row sm:items-center md:py-3 md:px-5 odd:bg-white even:bg-slate-100"
-                        onClick={() => sale && setSelectedSale(sale)}
-                      >
-                        <div className="flex items-center gap-4">
-                          <div className="bg-primary/10 text-primary hidden h-12 w-12 items-center justify-center rounded-full font-bold shadow-inner sm:flex">
-                            {sale?.customerName?.charAt(0) ?? "C"}
-                          </div>
-                          <div className="flex flex-col">
-                            <span className="text-base font-bold tracking-tight text-slate-900">
-                              {sale?.orderNumber ?? "ORD-000000"}
-                            </span>
-                            <span className="text-sm font-medium text-slate-500">
-                              {sale?.customerName ?? "Customer Name"}
-                            </span>
-                            <span className="text-xs text-slate-400">
-                              {sale?.createdAt
-                                ? new Date(sale.createdAt).toLocaleDateString()
-                                : "Date Placeholder"}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-6 sm:w-1/3 sm:justify-end">
-                          <div className="flex flex-col sm:items-end">
-                            <span className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">
-                              Amount
-                            </span>
-                            <span className="text-lg font-bold text-slate-900">
-                              ₹{sale?.invoiceAmount ?? "00,000"}
-                            </span>
-                          </div>
-                          <Badge
-                            className={cn(
-                              "rounded-lg border-none px-3 py-1 text-xs font-bold tracking-widest uppercase shadow-sm",
-                              sale?.status === "Approved"
-                                ? "bg-emerald-500 text-white hover:bg-emerald-600"
-                                : sale?.status === "Rejected"
-                                  ? "bg-rose-500 text-white hover:bg-rose-600"
-                                  : "bg-amber-400 text-amber-950 hover:bg-amber-500",
-                            )}
-                          >
-                            {sale?.status ?? "Pending"}
-                          </Badge>
-                        </div>
-                      </div>
-                    );
-                  },
-                )}
+                <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
+                  <Table>
+                    <TableHeader className="bg-slate-50/80">
+                      <TableRow>
+                        <TableHead>Order #</TableHead>
+                        <TableHead>Customer / Dealer</TableHead>
+                        <TableHead>Date</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
+                        <TableHead className="text-right">Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredSales.map((sale) => (
+                        <TableRow
+                          key={sale.id}
+                          onClick={() => setSelectedSale(sale)}
+                          className="cursor-pointer hover:bg-slate-50"
+                        >
+                          <TableCell className="font-mono font-bold text-slate-900">
+                            {sale.orderNumber}
+                          </TableCell>
+                          <TableCell className="font-medium text-slate-800">
+                            {sale.customerName}
+                          </TableCell>
+                          <TableCell className="text-xs text-slate-500 tabular-nums">
+                            {sale.createdAt
+                              ? new Date(sale.createdAt).toLocaleDateString()
+                              : "—"}
+                          </TableCell>
+                          <TableCell className="text-right font-bold text-slate-900 tabular-nums">
+                            ₹{sale.invoiceAmount}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Badge
+                              className={cn(
+                                "rounded-lg border-none px-2.5 py-0.5 text-[11px] font-bold tracking-wider uppercase",
+                                sale.status === "Approved"
+                                  ? "bg-emerald-500 text-white"
+                                  : sale.status === "Rejected"
+                                    ? "bg-rose-500 text-white"
+                                    : "bg-amber-400 text-amber-950",
+                              )}
+                            >
+                              {sale.status}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
 
                 {hasNextPage && (
                   <Button
                     variant="outline"
-                    className="mt-4 h-12 rounded-xl border-slate-200 bg-slate-50/50 hover:bg-slate-100"
+                    className="mt-2 h-11 rounded-xl border-slate-200 bg-white hover:bg-slate-50"
                     onClick={() => fetchNextPage()}
                     disabled={isFetchingNextPage}
                   >
@@ -515,11 +523,7 @@ export default function SalesDashboard() {
                           variant="destructive"
                           className="w-full"
                           disabled={isDeleting}
-                          onClick={() => {
-                            if (confirm("Are you sure you want to delete this sale? This action cannot be undone.")) {
-                              deleteSale({ id: selectedSale.id });
-                            }
-                          }}
+                          onClick={() => setSaleToDelete(selectedSale.id)}
                         >
                           {isDeleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
                           Delete Sale
@@ -562,6 +566,24 @@ export default function SalesDashboard() {
                 )}
               </SheetContent>
             </Sheet>
+
+            <ConfirmDialog
+              open={saleToDelete !== null}
+              onOpenChange={(open) => {
+                if (!open) setSaleToDelete(null);
+              }}
+              title="Delete Sales Invoice?"
+              description="This action permanently deletes this sale and restores inventory. It cannot be undone."
+              confirmLabel="Delete Sale"
+              destructive
+              isLoading={isDeleting}
+              onConfirm={() => {
+                if (saleToDelete !== null) {
+                  deleteSale({ id: saleToDelete });
+                  setSaleToDelete(null);
+                }
+              }}
+            />
           </div>
         </PageWrapper>
       </FeatureGate>

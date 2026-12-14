@@ -48,6 +48,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { TableSkeleton } from "@/components/ui/app-skeletons";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 
@@ -373,8 +382,8 @@ function UserList() {
 
   if (isLoading) {
     return (
-      <div className="flex justify-center p-12">
-        <Loader2 className="text-primary h-8 w-8 animate-spin" />
+      <div className="py-2">
+        <TableSkeleton rows={6} cols={7} />
       </div>
     );
   }
@@ -941,121 +950,183 @@ function UserList() {
         </>
       )}
 
-      {/* Password reset modal overlay */}
-      {resetUser && (
-        <div className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm duration-200">
-          <div className="animate-in zoom-in-95 w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl duration-200">
-            <div className="mb-4 flex items-center gap-3 text-indigo-600">
+      {/* Password reset Dialog */}
+      <Dialog
+        open={!!resetUser}
+        onOpenChange={(open) => {
+          if (!open) {
+            setResetUser(null);
+            setNewPassword("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <div className="flex items-center gap-3 text-indigo-600">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50">
                 <Lock className="h-5 w-5 text-indigo-600" />
               </div>
               <div>
-                <h3 className="font-bold text-slate-900">Reset Password</h3>
-                <p className="text-xs text-slate-500">
-                  For {resetUser.firstName} {resetUser.lastName}
-                </p>
+                <DialogTitle className="font-bold text-slate-900">
+                  Reset Password
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-500">
+                  For {resetUser?.firstName} {resetUser?.lastName}
+                </DialogDescription>
               </div>
             </div>
-            <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label className="text-xs font-semibold text-slate-700">
-                  New Password
-                </Label>
-                <div className="relative">
-                  <Lock className="absolute top-3 left-3 h-4 w-4 text-slate-400" />
-                  <Input
-                    type="password"
-                    placeholder="Enter new password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="rounded-xl border-slate-200 bg-slate-50/50 pl-9 focus-visible:ring-indigo-500"
-                    autoFocus
-                    required
-                  />
-                </div>
+          </DialogHeader>
+          <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label className="text-xs font-semibold text-slate-700">
+                New Password
+              </Label>
+              <div className="relative">
+                <Lock className="absolute top-3 left-3 h-4 w-4 text-slate-400" />
+                <Input
+                  type="password"
+                  placeholder="Enter new password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="rounded-xl border-slate-200 bg-slate-50/50 pl-9 focus-visible:ring-indigo-500"
+                  autoFocus
+                  required
+                />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setResetUser(null);
-                    setNewPassword("");
-                  }}
-                  className="rounded-xl"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={resetPasswordMutation.isPending}
-                  className="rounded-xl bg-indigo-600 px-4 font-semibold text-white shadow-md hover:bg-indigo-700"
-                >
-                  {resetPasswordMutation.isPending
-                    ? "Saving..."
-                    : "Update Password"}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setResetUser(null);
+                  setNewPassword("");
+                }}
+                className="rounded-xl"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={resetPasswordMutation.isPending}
+                className="rounded-xl bg-[#2563EB] px-4 font-semibold text-white hover:bg-blue-700"
+              >
+                {resetPasswordMutation.isPending
+                  ? "Saving..."
+                  : "Update Password"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
-      
-      {/* Promote Modal */}
-      {promoteUser && (
-        <div className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm duration-200">
-          <div className="animate-in zoom-in-95 w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl duration-200">
-            <h3 className="text-lg font-bold">Promote {promoteUser.firstName}</h3>
-            <p className="text-sm text-slate-500 mb-4">Select new role and promotion date. This will automatically update their Employee Code if a series is defined.</p>
-            <form onSubmit={(e) => {
-              e.preventDefault();
-              promoteMutation.mutate({
-                userId: promoteUser.id,
-                newRole: promoteForm.role,
-                promotionDate: new Date(promoteForm.date || Date.now())
-              });
-            }} className="space-y-4">
+      {/* Promote Dialog */}
+      <Dialog
+        open={!!promoteUser}
+        onOpenChange={(open) => {
+          if (!open) setPromoteUser(null);
+        }}
+      >
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold">
+              Promote {promoteUser?.firstName}
+            </DialogTitle>
+            <DialogDescription className="text-sm text-slate-500">
+              Select new role and promotion date. This will automatically update
+              their Employee Code if a series is defined.
+            </DialogDescription>
+          </DialogHeader>
+          {promoteUser && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                promoteMutation.mutate({
+                  userId: promoteUser.id,
+                  newRole: promoteForm.role,
+                  promotionDate: new Date(promoteForm.date || Date.now()),
+                });
+              }}
+              className="space-y-4"
+            >
               <div className="space-y-2">
                 <Label>New Role</Label>
-                <Select value={promoteForm.role} onValueChange={(v) => setPromoteForm({...promoteForm, role: v})}>
-                  <SelectTrigger className="rounded-xl"><SelectValue /></SelectTrigger>
+                <Select
+                  value={promoteForm.role}
+                  onValueChange={(v) =>
+                    setPromoteForm({ ...promoteForm, role: v })
+                  }
+                >
+                  <SelectTrigger className="rounded-xl">
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent className="rounded-xl">
-                    {roles?.map(r => <SelectItem key={r.name} value={r.name}>{r.name}</SelectItem>)}
+                    {roles?.map((r) => (
+                      <SelectItem key={r.name} value={r.name}>
+                        {r.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-2">
                 <Label>Promotion Date</Label>
-                <Input type="date" value={promoteForm.date} onChange={(e) => setPromoteForm({...promoteForm, date: e.target.value})} required className="rounded-xl" />
+                <Input
+                  type="date"
+                  value={promoteForm.date}
+                  onChange={(e) =>
+                    setPromoteForm({ ...promoteForm, date: e.target.value })
+                  }
+                  required
+                  className="rounded-xl"
+                />
               </div>
-              <div className="flex justify-end gap-2 pt-4">
-                <Button type="button" variant="ghost" onClick={() => setPromoteUser(null)}>Cancel</Button>
-                <Button type="submit" disabled={promoteMutation.isPending} className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl">Promote</Button>
-              </div>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setPromoteUser(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={promoteMutation.isPending}
+                  className="rounded-xl bg-[#2563EB] text-white hover:bg-blue-700"
+                >
+                  Promote
+                </Button>
+              </DialogFooter>
             </form>
-          </div>
-        </div>
-      )}
+          )}
+        </DialogContent>
+      </Dialog>
 
-      {editUser && (
-        <div className="animate-in fade-in fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/40 p-4 backdrop-blur-sm duration-200">
-          <div className="animate-in zoom-in-95 my-8 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl duration-200">
-            <div className="mb-6 flex items-center gap-3 border-b border-slate-100 pb-4 text-indigo-600">
+      {/* Edit Employee Dialog */}
+      <Dialog
+        open={!!editUser}
+        onOpenChange={(open) => {
+          if (!open) setEditUser(null);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto rounded-2xl">
+          <DialogHeader className="border-b border-slate-100 pb-4">
+            <div className="flex items-center gap-3 text-indigo-600">
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50">
                 <Edit className="h-5 w-5 text-indigo-600" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-slate-900">
+                <DialogTitle className="text-lg font-bold text-slate-900">
                   Edit Employee Details
-                </h3>
-                <p className="text-xs text-slate-500">
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-500">
                   Update workspace info, branch, role, or manager settings.
-                </p>
+                </DialogDescription>
               </div>
             </div>
+          </DialogHeader>
 
-            <form onSubmit={handleEditSubmit} className="space-y-6">
+          <form onSubmit={handleEditSubmit} className="space-y-6 pt-2">
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="space-y-2">
                   <Label className="text-xs font-semibold text-slate-700">
@@ -1255,9 +1326,8 @@ function UserList() {
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

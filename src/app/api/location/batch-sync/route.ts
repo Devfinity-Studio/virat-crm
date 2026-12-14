@@ -7,9 +7,13 @@ import {
   users,
   adminAlerts,
 } from "@/server/db/schema";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { logSystemEvent, extractClientInfo } from "@/server/lib/audit-logger";
+import {
+  invalidateAdminAlertsCache,
+  invalidateUserContextCache,
+} from "@/server/lib/config-cache";
 import {
   ACTIVE_FIELD_USERS_KEY,
   ACTIVE_STAGED_USERS_KEY,
@@ -121,6 +125,8 @@ export async function POST(request: NextRequest) {
           }),
         });
 
+        await invalidateAdminAlertsCache();
+
         await logSystemEvent({
           eventType: "LOCATION_ALERT",
           action: "Device GPS Disabled by User",
@@ -167,6 +173,8 @@ export async function POST(request: NextRequest) {
             lastActiveAt: new Date(),
           })
           .where(eq(users.id, user.id));
+
+        await invalidateUserContextCache(user.id);
 
         const redis = getRedisClient();
         if (redis) {
@@ -226,17 +234,23 @@ export async function POST(request: NextRequest) {
         new Set([...(stagedUsers ?? []), callerUserId]),
       );
 
-      for (const stagedUserId of uniqueStagedUsers) {
-        const key = locationStagingKey(stagedUserId);
-        const len = await redis.llen(key).catch(() => 0);
-        if (!len || len <= 0) {
-          stagedMeta.push({ userId: stagedUserId, key, readCount: 0 });
-          continue;
-        }
+      const stagedLists = await Promise.all(
+        uniqueStagedUsers.map(async (stagedUserId) => {
+          const key = locationStagingKey(stagedUserId);
+          const len = await redis.llen(key).catch(() => 0);
+          if (!len || len <= 0) {
+            return [] as Array<StagedPointPayload | string>;
+          }
+          return redis
+            .lrange<StagedPointPayload | string>(key, 0, len - 1)
+            .catch(() => [] as Array<StagedPointPayload | string>);
+        }),
+      );
 
-        const rawItems = await redis
-          .lrange<StagedPointPayload | string>(key, 0, len - 1)
-          .catch(() => []);
+      for (let idx = 0; idx < uniqueStagedUsers.length; idx++) {
+        const stagedUserId = uniqueStagedUsers[idx]!;
+        const key = locationStagingKey(stagedUserId);
+        const rawItems = stagedLists[idx] ?? [];
 
         stagedMeta.push({
           userId: stagedUserId,
@@ -341,33 +355,22 @@ export async function POST(request: NextRequest) {
 
     // 5. Commit all rows + latest tracking statuses inside ONE Neon transaction
     if (validRows.length > 0) {
+      const validLatestEntries = Array.from(latestByUser.entries()).filter(
+        ([uid]) => validUserIdSet.has(uid),
+      );
+
       await db.transaction(async (tx) => {
         for (let i = 0; i < validRows.length; i += INSERT_CHUNK_SIZE) {
           const chunk = validRows.slice(i, i + INSERT_CHUNK_SIZE);
           await tx.insert(employeeLocations).values(chunk);
         }
 
-        for (const [uid, latest] of latestByUser.entries()) {
-          if (!validUserIdSet.has(uid)) continue;
-
+        if (validLatestEntries.length > 0) {
           await tx
             .insert(employeeTrackingStatus)
-            .values({
-              employeeId: uid,
-              lastLatitude: latest.latitude,
-              lastLongitude: latest.longitude,
-              lastAccuracy: latest.accuracy,
-              lastHeading: latest.heading,
-              lastSpeed: latest.speed,
-              lastUpdatedAt: latest.recordedAt,
-              isOnline: true,
-              locationPermissionStatus: "ALWAYS",
-              isLockedOut: false,
-              lockoutReason: null,
-            })
-            .onConflictDoUpdate({
-              target: employeeTrackingStatus.employeeId,
-              set: {
+            .values(
+              validLatestEntries.map(([uid, latest]) => ({
+                employeeId: uid,
                 lastLatitude: latest.latitude,
                 lastLongitude: latest.longitude,
                 lastAccuracy: latest.accuracy,
@@ -375,22 +378,44 @@ export async function POST(request: NextRequest) {
                 lastSpeed: latest.speed,
                 lastUpdatedAt: latest.recordedAt,
                 isOnline: true,
+                locationPermissionStatus: "ALWAYS",
+                isLockedOut: false,
+                lockoutReason: null,
+              })),
+            )
+            .onConflictDoUpdate({
+              target: employeeTrackingStatus.employeeId,
+              set: {
+                lastLatitude: sql`excluded.last_latitude`,
+                lastLongitude: sql`excluded.last_longitude`,
+                lastAccuracy: sql`excluded.last_accuracy`,
+                lastHeading: sql`excluded.last_heading`,
+                lastSpeed: sql`excluded.last_speed`,
+                lastUpdatedAt: sql`excluded.last_updated_at`,
+                isOnline: true,
+                locationPermissionStatus: "ALWAYS",
                 isLockedOut: false,
                 lockoutReason: null,
               },
             });
 
-          await tx
-            .update(users)
-            .set({
-              lastActiveAt: latest.recordedAt,
-              lastLat: latest.latitude.toString(),
-              lastLng: latest.longitude.toString(),
-              connectivityStatus: "Online",
-            })
-            .where(eq(users.id, uid));
+          await Promise.all(
+            validLatestEntries.map(([uid, latest]) =>
+              tx
+                .update(users)
+                .set({
+                  lastActiveAt: latest.recordedAt,
+                  lastLat: latest.latitude.toString(),
+                  lastLng: latest.longitude.toString(),
+                  connectivityStatus: "Online",
+                })
+                .where(eq(users.id, uid)),
+            ),
+          );
         }
       });
+
+      await invalidateUserContextCache(validUsers.map((u) => u.id));
     }
 
     // 6. Safely trim/clean Redis staging lists ONLY after Postgres commit succeeded

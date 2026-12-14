@@ -17,6 +17,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import Link from "next/link";
 
 interface CustomerListProps {
@@ -63,16 +64,16 @@ export function CustomerList({ isManager = false }: CustomerListProps) {
             Array.from({ length: 5 }).map((_, i) => (
               <div
                 key={i}
-                className="flex animate-pulse items-center justify-between p-5"
+                className="flex items-center justify-between p-5"
               >
                 <div className="flex items-center gap-4">
-                  <div className="h-10 w-10 rounded-xl bg-slate-200" />
+                  <Skeleton className="h-10 w-10 rounded-xl" />
                   <div className="flex flex-col gap-2">
-                    <div className="h-4 w-32 rounded bg-slate-200" />
-                    <div className="h-3 w-20 rounded bg-slate-200" />
+                    <Skeleton className="h-4 w-36 rounded" />
+                    <Skeleton className="h-3 w-24 rounded" />
                   </div>
                 </div>
-                <div className="h-8 w-24 rounded-full bg-slate-200" />
+                <Skeleton className="h-8 w-24 rounded-full" />
               </div>
             ))
           ) : customers?.length === 0 ? (

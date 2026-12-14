@@ -7,6 +7,7 @@ import { OrgFlowchart } from "@/app/_components/workforce/OrgFlowchart";
 import { Network, LayoutGrid, GitBranch } from "lucide-react";
 import { useState } from "react";
 import { OrgTree } from "@/app/_components/workforce/OrgTree";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export default function OrgChartPage() {
   const [activeTab, setActiveTab] = useState("flowchart");
@@ -25,30 +26,18 @@ export default function OrgChartPage() {
             </p>
           </div>
 
-          <div className="flex w-fit rounded-2xl bg-gray-100/50 p-1.5">
-            <button
-              onClick={() => setActiveTab("hierarchy")}
-              className={`flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold transition-all ${
-                activeTab === "hierarchy"
-                  ? "bg-white text-indigo-600 shadow-md"
-                  : "text-gray-500 hover:text-gray-700"
-              }`}
-            >
-              <LayoutGrid className="h-4 w-4" />
-              Tree View
-            </button>
-            <button
-              onClick={() => setActiveTab("flowchart")}
-              className={`flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold transition-all ${
-                activeTab === "flowchart"
-                  ? "bg-white text-indigo-600 shadow-md"
-                  : "text-gray-500 hover:text-gray-700"
-              }`}
-            >
-              <GitBranch className="h-4 w-4" />
-              Map View
-            </button>
-          </div>
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+            <TabsList className="rounded-xl">
+              <TabsTrigger value="hierarchy" className="gap-2">
+                <LayoutGrid className="h-4 w-4" />
+                Tree View
+              </TabsTrigger>
+              <TabsTrigger value="flowchart" className="gap-2">
+                <GitBranch className="h-4 w-4" />
+                Map View
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
           <div className="animate-in fade-in slide-in-from-bottom-4 min-h-[600px] rounded-3xl border border-gray-100 bg-white p-6 shadow-sm duration-500">
             {activeTab === "hierarchy" ? <OrgTree /> : <OrgFlowchart />}

@@ -1,17 +1,26 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState } from "react";
 import { Bell, Check, Loader2, Info } from "lucide-react";
 import { api } from "@/trpc/react";
 import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 export function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
 
   const { data: unreadData, refetch: refetchUnread } =
-    api.notifications.getUnreadCount.useQuery(undefined, {
-      refetchInterval: 30_000,
+    api.notifications.getUnreadSummary.useQuery(undefined, {
+      staleTime: 60_000,
+      refetchInterval: () =>
+        typeof document !== "undefined" &&
+        document.visibilityState === "visible"
+          ? 180_000
+          : false,
     });
 
   const {
@@ -34,184 +43,149 @@ export function NotificationBell() {
     onSuccess: () => void refetch(),
   });
 
-  // Close dropdown on outside click
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
-      ) {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
   const unreadNotifications = notifications.filter((n) => !n.isRead);
   const unreadCount = unreadData?.count ?? unreadNotifications.length;
 
   return (
-    <div className="relative" ref={dropdownRef}>
-      {/* Bell Button */}
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className={cn(
-          "focus:ring-primary/20 relative flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-300 focus:ring-2 focus:outline-none",
-          isOpen
-            ? "bg-primary/10 text-primary shadow-inner"
-            : "bg-slate-50 text-slate-600 hover:bg-slate-100",
-        )}
-      >
-        <Bell
+    <Popover open={isOpen} onOpenChange={setIsOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Notifications"
           className={cn(
-            "h-5 w-5 transition-transform duration-500",
-            unreadCount > 0 && "animate-wiggle",
+            "relative h-10 w-10 rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100",
+            isOpen && "border-blue-200 bg-blue-50 text-[#2563EB]",
           )}
-        />
-
-        {/* Glow & Badge */}
-        {unreadCount > 0 && (
-          <>
-            <span
-              className="absolute top-1.5 right-1.5 flex h-3.5 w-3.5 animate-pulse items-center justify-center rounded-full bg-red-500 text-[8px] font-bold text-white shadow-lg ring-2 ring-white"
-              style={{ animationDuration: "1.5s" }}
-            >
-              {unreadCount}
+        >
+          <Bell
+            className={cn(
+              "h-5 w-5 transition-transform duration-300",
+              unreadCount > 0 && "animate-wiggle",
+            )}
+          />
+          {unreadCount > 0 && (
+            <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white ring-2 ring-white">
+              {unreadCount > 99 ? "99+" : unreadCount}
             </span>
-            <span
-              className="absolute top-1.5 right-1.5 h-3.5 w-3.5 animate-ping rounded-full bg-red-400 opacity-75 ring-2 ring-white"
-              style={{ animationDuration: "2s" }}
-            />
-          </>
-        )}
-      </button>
+          )}
+        </Button>
+      </PopoverTrigger>
 
-      {/* Styled Dropdown Panel */}
-      {isOpen && (
-        <div className="animate-in fade-in slide-in-from-top-2 absolute right-0 z-50 mt-3 w-80 origin-top-right transform overflow-hidden rounded-2xl border border-slate-200/80 bg-white/90 shadow-2xl backdrop-blur-xl transition-all duration-300 sm:w-96">
-          {/* Header */}
-          <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/50 px-5 py-4">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-800">
-                Notifications
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {unreadCount > 0
-                  ? `${unreadCount} unread alerts`
-                  : "No unread alerts"}
-              </p>
-            </div>
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        className="w-80 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-xl sm:w-96"
+      >
+        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Notifications
+            </h3>
             {unreadCount > 0 && (
-              <button
-                onClick={() => markAllAsRead.mutate()}
-                disabled={markAllAsRead.isPending}
-                className="text-primary hover:text-primary-hover flex items-center gap-1 text-xs font-semibold transition-colors disabled:opacity-50"
-              >
-                {markAllAsRead.isPending ? (
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                ) : (
-                  <>
-                    <Check className="h-3.5 w-3.5 stroke-[2.5]" />
-                    Mark all read
-                  </>
-                )}
-              </button>
+              <Badge variant="secondary" className="text-[10px] font-bold">
+                {unreadCount} new
+              </Badge>
             )}
           </div>
+          {unreadCount > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => markAllAsRead.mutate()}
+              disabled={markAllAsRead.isPending}
+              className="h-7 px-2 text-xs font-semibold text-[#2563EB] hover:bg-blue-50"
+            >
+              {markAllAsRead.isPending ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <>
+                  <Check className="mr-1 h-3.5 w-3.5" />
+                  Mark all read
+                </>
+              )}
+            </Button>
+          )}
+        </div>
 
-          {/* Notification List */}
-          <div className="no-scrollbar max-h-[360px] divide-y divide-slate-100 overflow-y-auto">
-            {isLoading ? (
-              <div className="flex flex-col items-center justify-center py-12 text-slate-400">
-                <Loader2 className="text-primary h-8 w-8 animate-spin" />
-                <span className="mt-3 text-xs font-medium">
-                  Fetching alerts...
-                </span>
-              </div>
-            ) : notifications.length === 0 ? (
-              <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-slate-100 bg-slate-50 text-slate-400 shadow-sm">
-                  <Bell className="h-6 w-6 stroke-[1.5]" />
+        <ScrollArea className="h-[340px]">
+          {isLoading ? (
+            <div className="space-y-3 p-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex gap-3">
+                  <Skeleton className="h-8 w-8 shrink-0 rounded-xl" />
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-3.5 w-3/4 rounded" />
+                    <Skeleton className="h-3 w-full rounded" />
+                  </div>
                 </div>
-                <h4 className="text-sm font-semibold text-slate-700">
-                  All caught up!
-                </h4>
-                <p className="mt-1 max-w-[240px] text-xs text-slate-500">
-                  You have no notifications or low-stock alerts at this moment.
-                </p>
+              ))}
+            </div>
+          ) : notifications.length === 0 ? (
+            <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-400">
+                <Bell className="h-5 w-5" />
               </div>
-            ) : (
-              notifications.map((notification) => (
-                <div
+              <h4 className="text-sm font-semibold text-slate-800">
+                All caught up!
+              </h4>
+              <p className="mt-1 max-w-[230px] text-xs text-slate-500">
+                No notifications or low-stock alerts at this moment.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {notifications.map((notification) => (
+                <button
                   key={notification.id}
+                  type="button"
                   onClick={() => {
                     if (!notification.isRead) {
                       markAsRead.mutate({ notificationId: notification.id });
                     }
                   }}
                   className={cn(
-                    "flex cursor-pointer gap-3 px-5 py-4 transition-all duration-200 hover:bg-slate-50/60",
-                    !notification.isRead
-                      ? "bg-slate-50/30 font-medium"
-                      : "opacity-75",
+                    "flex w-full cursor-pointer gap-3 px-4 py-3.5 text-left transition-colors hover:bg-slate-50",
+                    !notification.isRead ? "bg-blue-50/30" : "opacity-80",
                   )}
                 >
-                  <div className="mt-0.5">
-                    <div
-                      className={cn(
-                        "flex h-8 w-8 items-center justify-center rounded-xl border",
-                        !notification.isRead
-                          ? "border-amber-200 bg-amber-50 text-amber-600"
-                          : "border-slate-200 bg-slate-50 text-slate-500",
-                      )}
-                    >
-                      <Info className="h-4.5 w-4.5" />
-                    </div>
+                  <div
+                    className={cn(
+                      "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border",
+                      !notification.isRead
+                        ? "border-amber-200 bg-amber-50 text-amber-600"
+                        : "border-slate-200 bg-slate-50 text-slate-500",
+                    )}
+                  >
+                    <Info className="h-4 w-4" />
                   </div>
-
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <p
-                        className={cn(
-                          "truncate text-xs font-semibold",
-                          !notification.isRead
-                            ? "text-slate-800"
-                            : "text-slate-600",
-                        )}
-                      >
+                      <p className="truncate text-xs font-semibold text-slate-900">
                         {notification.title}
                       </p>
-                      <span className="shrink-0 text-[9px] font-medium text-slate-400">
+                      <span className="shrink-0 text-[10px] font-medium text-slate-400">
                         {new Date(notification.createdAt).toLocaleTimeString(
                           [],
                           { hour: "numeric", minute: "2-digit" },
                         )}
                       </span>
                     </div>
-                    <p
-                      className={cn(
-                        "mt-1 text-xs leading-relaxed break-words",
-                        !notification.isRead
-                          ? "text-slate-600"
-                          : "text-slate-500",
-                      )}
-                    >
+                    <p className="mt-1 text-xs leading-relaxed break-words text-slate-600">
                       {notification.message}
                     </p>
                   </div>
-
                   {!notification.isRead && (
-                    <div className="flex shrink-0 items-center">
-                      <span className="bg-primary h-2 w-2 rounded-full" />
-                    </div>
+                    <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#2563EB]" />
                   )}
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
-    </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </ScrollArea>
+      </PopoverContent>
+    </Popover>
   );
 }

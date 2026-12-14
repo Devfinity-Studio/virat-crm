@@ -29,7 +29,11 @@ import {
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { BentoGrid, BentoGridItem } from "@/components/ui/bento-grid";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/trpc/react";
 import { FeatureGate } from "../auth/FeatureGate";
 import { StatusHeroCard } from "../location/StatusHeroCard";
@@ -62,12 +66,14 @@ export function DashboardView({
   isLoading,
 }: DashboardViewProps) {
   const { data: lowStockItems = [] } =
-    api.inventory.getLowStockItems.useQuery();
+    api.inventory.getLowStockItems.useQuery(undefined, {
+      staleTime: 2 * 60_000,
+    });
 
   const { data: rolePermissions, isLoading: permissionsLoading } =
     api.permissions.getForRole.useQuery(
       { role: user?.role ?? "Employee" },
-      { enabled: !!user?.role },
+      { enabled: !!user?.role, staleTime: 5 * 60_000 },
     );
 
   const [onlineAgentsCount, setOnlineAgentsCount] = useState(0);
@@ -457,33 +463,35 @@ export function DashboardView({
 
           {/* Real-time Low Stock Alert Banner */}
           {lowStockItems.length > 0 && (
-            <div className="relative overflow-hidden rounded-2xl border border-amber-200 bg-amber-50/80 p-5 shadow-sm">
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <div className="flex items-start gap-3.5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-[#D97706]">
-                    <AlertCircle className="h-6 w-6" />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-amber-900">
-                      Low Stock Warning
-                    </h4>
-                    <p className="mt-0.5 text-xs font-medium text-amber-800">
-                      {lowStockItems.length}{" "}
-                      {lowStockItems.length === 1
-                        ? "product is"
-                        : "products are"}{" "}
-                      running below minimum stock limits. Please restock soon.
-                    </p>
-                  </div>
+            <Alert className="flex flex-col justify-between gap-4 rounded-xl border-amber-200 bg-amber-50/80 p-4 text-amber-900 shadow-2xs sm:flex-row sm:items-center">
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-[#D97706]">
+                  <AlertCircle className="h-5 w-5" />
                 </div>
-                <Link href="/inventory" className="shrink-0">
-                  <button className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-amber-500/20 px-4 py-2 text-xs font-bold text-amber-900 hover:bg-amber-500/30">
-                    Manage Inventory
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                </Link>
+                <div>
+                  <AlertTitle className="text-sm font-bold text-amber-900">
+                    Low Stock Warning
+                  </AlertTitle>
+                  <AlertDescription className="text-xs font-medium text-amber-800">
+                    {lowStockItems.length}{" "}
+                    {lowStockItems.length === 1
+                      ? "product is"
+                      : "products are"}{" "}
+                    running below minimum stock limits. Please restock soon.
+                  </AlertDescription>
+                </div>
               </div>
-            </div>
+              <Link href="/inventory" className="shrink-0">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-amber-300 bg-white/80 font-semibold text-amber-900 hover:bg-amber-100"
+                >
+                  Manage Inventory
+                  <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                </Button>
+              </Link>
+            </Alert>
           )}
 
           {/* Business Metrics Grid (for Managers) */}
@@ -492,55 +500,67 @@ export function DashboardView({
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
                 Business Performance
               </h3>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <BentoGrid className="mx-0 max-w-none grid-cols-1 gap-4 sm:grid-cols-2 md:auto-rows-auto md:grid-cols-2 lg:grid-cols-4">
                 {metrics.map((metric) => (
-                  <Card
+                  <BentoGridItem
                     key={metric.label}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-                  >
-                    <CardContent className="p-0">
-                      <p className="text-xs font-bold tracking-wider text-slate-500 uppercase">
+                    className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs hover:shadow-sm"
+                    title={
+                      <span className="text-xs font-bold tracking-wider text-slate-500 uppercase">
                         {metric.label}
-                      </p>
-                      <div className="mt-2 flex items-baseline justify-between">
-                        <p className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+                      </span>
+                    }
+                    description={
+                      <div className="mt-2 flex items-baseline justify-between gap-2">
+                        <span className="text-2xl font-extrabold text-slate-900 tabular-nums sm:text-3xl">
                           {metric.value}
-                        </p>
-                        <span className="rounded-lg bg-blue-50 px-2 py-0.5 text-xs font-bold text-blue-700">
-                          {metric.trend}
                         </span>
+                        <Badge
+                          variant="secondary"
+                          className="bg-blue-50 text-xs font-bold text-[#2563EB]"
+                        >
+                          {metric.trend}
+                        </Badge>
                       </div>
-                    </CardContent>
-                  </Card>
+                    }
+                  />
                 ))}
-              </div>
+              </BentoGrid>
             </div>
           )}
 
-          {/* Feature Navigation Grid (Mobile Quick Launch) */}
+          {/* Feature Navigation Grid */}
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
               All Modules &amp; Tools
             </h3>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-              {links
-                .filter((l) => !l.hidden)
-                .map((link) => {
-                  const Icon = link.icon;
-                  return (
-                    <Link href={link.href} key={link.href}>
-                      <Card className="group flex min-h-[100px] flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all hover:border-blue-400 hover:shadow-md active:scale-95">
-                        <div className={`flex h-12 w-12 items-center justify-center rounded-xl text-white shadow-sm transition-transform group-hover:scale-105 ${link.iconBg}`}>
-                          <Icon className="h-6 w-6" />
-                        </div>
-                        <span className="text-center text-xs font-bold text-slate-700 group-hover:text-blue-600 line-clamp-1">
-                          {link.label}
-                        </span>
-                      </Card>
-                    </Link>
-                  );
-                })}
-            </div>
+            {permissionsLoading ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                {Array.from({ length: 8 }).map((_, idx) => (
+                  <Skeleton key={idx} className="h-24 w-full rounded-xl" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                {links
+                  .filter((l) => !l.hidden)
+                  .map((link) => {
+                    const Icon = link.icon;
+                    return (
+                      <Link href={link.href} key={link.href}>
+                        <Card className="group flex min-h-[100px] flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs transition-all hover:border-[#2563EB]/40 hover:shadow-md active:scale-95">
+                          <div className={`flex h-11 w-11 items-center justify-center rounded-xl text-white shadow-xs transition-transform group-hover:scale-105 ${link.iconBg}`}>
+                            <Icon className="h-5 w-5" />
+                          </div>
+                          <span className="text-center text-xs font-bold text-slate-700 group-hover:text-[#2563EB] line-clamp-1">
+                            {link.label}
+                          </span>
+                        </Card>
+                      </Link>
+                    );
+                  })}
+              </div>
+            )}
           </div>
         </div>
       </FeatureGate>

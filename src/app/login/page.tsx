@@ -7,6 +7,14 @@ import { ShieldCheck, User, AlertCircle, Loader2, ArrowRight, Eye, EyeOff, Build
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Suspense } from "react";
 import Link from "next/link";
 import { unlockSession, clearBufferedLocations } from "@/lib/offline-location-queue";
@@ -251,19 +259,25 @@ function LoginContent() {
                     <Building2 className="h-4 w-4 text-blue-600" />
                     Select Active Branch
                   </Label>
-                  <select
-                    id="branch"
-                    className="min-h-[52px] h-13 w-full rounded-xl border border-slate-200 bg-white px-3 font-semibold text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                    value={selectedBranchId}
-                    onChange={(e) => setSelectedBranchId(e.target.value)}
+                  <Select
+                    value={selectedBranchId || undefined}
+                    onValueChange={setSelectedBranchId}
                     required
                   >
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id.toString()}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger
+                      id="branch"
+                      className="min-h-[52px] h-13 w-full rounded-xl border-slate-200 bg-white px-3 font-semibold text-slate-900 focus:border-blue-600 focus:ring-2 focus:ring-blue-600"
+                    >
+                      <SelectValue placeholder="Choose operating branch..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {branches.map((b) => (
+                        <SelectItem key={b.id} value={b.id.toString()}>
+                          {b.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </motion.div>
               )}
 
@@ -337,8 +351,14 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-[100dvh] items-center justify-center bg-slate-50">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+        <div className="flex min-h-[100dvh] items-center justify-center bg-slate-50 p-6">
+          <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+            <Skeleton className="mx-auto h-12 w-12 rounded-xl" />
+            <Skeleton className="mx-auto h-6 w-40 rounded" />
+            <Skeleton className="h-12 w-full rounded-xl" />
+            <Skeleton className="h-12 w-full rounded-xl" />
+            <Skeleton className="h-14 w-full rounded-xl" />
+          </div>
         </div>
       }
     >

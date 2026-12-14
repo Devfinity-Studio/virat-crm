@@ -21,9 +21,12 @@ export const createQueryClient = () =>
     }),
     defaultOptions: {
       queries: {
-        // With SSR, we usually want to set some default staleTime
-        // above 0 to avoid refetching immediately on the client
-        staleTime: 30 * 1000,
+        // Avoid background re-fetches waking Postgres on tab switches / focus
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+        // With SSR, set staleTime above 0 to avoid immediate client refetch
+        staleTime: 60 * 1000,
+        gcTime: 10 * 60 * 1000,
       },
       dehydrate: {
         serializeData: SuperJSON.serialize,

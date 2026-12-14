@@ -5,6 +5,7 @@ import { eq, desc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { branches } from "../../db/schema/branches";
 import { users } from "../../db/schema/users";
+import { SAFE_USER_RELATION_COLUMNS } from "@/server/lib/user-projections";
 
 export const fieldSupportRouter = createTRPCRouter({
   create: featureProtectedProcedure("field-support")
@@ -66,8 +67,9 @@ export const fieldSupportRouter = createTRPCRouter({
     return ctx.db.query.fieldSupportReports.findMany({
       where: isAdmin ? undefined : eq(fieldSupportReports.managerId, ctx.dbUser.id),
       orderBy: [desc(fieldSupportReports.createdAt)],
+      limit: 200,
       with: {
-        manager: true,
+        manager: { columns: SAFE_USER_RELATION_COLUMNS },
         branch: true,
       },
     });
@@ -79,7 +81,7 @@ export const fieldSupportRouter = createTRPCRouter({
       const report = await ctx.db.query.fieldSupportReports.findFirst({
         where: eq(fieldSupportReports.id, input.id),
         with: {
-          manager: true,
+          manager: { columns: SAFE_USER_RELATION_COLUMNS },
           branch: true,
           items: true,
         },

@@ -15,6 +15,8 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { GenericUploader } from "@/app/_components/ui/GenericUploader";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DetailSkeleton } from "@/components/ui/app-skeletons";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import Link from "next/link";
 
 export default function EmployeeProfilePage({ params }: { params: Promise<{ id: string }> }) {
@@ -113,13 +115,12 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
 
   const [editingDocId, setEditingDocId] = useState<number | null>(null);
   const [editingDocName, setEditingDocName] = useState("");
+  const [docToDelete, setDocToDelete] = useState<number | null>(null);
 
   if (isLoading) {
     return (
       <DashboardLayout>
-        <div className="flex h-[50vh] items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
-        </div>
+        <DetailSkeleton />
       </DashboardLayout>
     );
   }
@@ -513,11 +514,7 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
                                   </Button>
                                   <Button 
                                     variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50"
-                                    onClick={() => {
-                                      if(confirm("Are you sure you want to delete this document?")) {
-                                        deleteDocMutation.mutate({ id: doc.id });
-                                      }
-                                    }}
+                                    onClick={() => setDocToDelete(doc.id)}
                                   >
                                     <Trash2 className="h-4 w-4" />
                                   </Button>
@@ -581,6 +578,24 @@ export default function EmployeeProfilePage({ params }: { params: Promise<{ id: 
           </div>
         </div>
       </FeatureGate>
+
+      <ConfirmDialog
+        open={docToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setDocToDelete(null);
+        }}
+        title="Delete employee document?"
+        description="This permanently removes this uploaded document from the employee record."
+        confirmLabel="Delete Document"
+        destructive
+        isLoading={deleteDocMutation.isPending}
+        onConfirm={() => {
+          if (docToDelete !== null) {
+            deleteDocMutation.mutate({ id: docToDelete });
+            setDocToDelete(null);
+          }
+        }}
+      />
     </DashboardLayout>
   );
 }

@@ -17,6 +17,7 @@ import {
   branches,
 } from "@/server/db/schema";
 import { eq, sql, and, desc, exists, or, ilike } from "drizzle-orm";
+import { SAFE_USER_RELATION_COLUMNS } from "@/server/lib/user-projections";
 import { sendNotificationToUser } from "@/server/lib/push";
 import { checkAndNotifyLowStock } from "@/server/lib/alerts";
 import { TRPCError } from "@trpc/server";
@@ -534,30 +535,36 @@ export const salesRouter = createTRPCRouter({
         // Decrement new items inventory (BOM-exploded)
         if (existingSale.status !== "Rejected") {
           const appliedSkus = await resolveExplodedStockItems(tx, input.items);
-          for (const item of appliedSkus) {
-            await tx
-              .insert(inventory)
-              .values({
+          if (appliedSkus.length > 0) {
+            await Promise.all(
+              appliedSkus.map((item) =>
+                tx
+                  .insert(inventory)
+                  .values({
+                    productId: item.productId,
+                    branchId: targetBranchId,
+                    quantity: -item.quantity,
+                  })
+                  .onConflictDoUpdate({
+                    target: [inventory.productId, inventory.branchId],
+                    set: {
+                      quantity: sql`${inventory.quantity} - ${item.quantity}`,
+                    },
+                  }),
+              ),
+            );
+
+            await tx.insert(inventoryTransactions).values(
+              appliedSkus.map((item) => ({
                 productId: item.productId,
                 branchId: targetBranchId,
+                userId: ctx.dbUser.id,
+                type: "Sale",
                 quantity: -item.quantity,
-              })
-              .onConflictDoUpdate({
-                target: [inventory.productId, inventory.branchId],
-                set: {
-                  quantity: sql`${inventory.quantity} - ${item.quantity}`,
-                },
-              });
-
-            await tx.insert(inventoryTransactions).values({
-              productId: item.productId,
-              branchId: targetBranchId,
-              userId: ctx.dbUser.id,
-              type: "Sale",
-              quantity: -item.quantity,
-              reason: `Edit Sale ${targetOrderNumber} - Apply New Item`,
-              referenceId: existingSale.id.toString(),
-            });
+                reason: `Edit Sale ${targetOrderNumber} - Apply New Item`,
+                referenceId: existingSale.id.toString(),
+              })),
+            );
           }
         }
 
@@ -836,11 +843,13 @@ export const salesRouter = createTRPCRouter({
           ),
           limit: limit + 1,
           with: {
-            user: true,
-            manager: true,
+            user: { columns: SAFE_USER_RELATION_COLUMNS },
+            manager: { columns: SAFE_USER_RELATION_COLUMNS },
             branch: true,
             items: { with: { product: true } },
-            assignments: { with: { user: true } },
+            assignments: {
+              with: { user: { columns: SAFE_USER_RELATION_COLUMNS } },
+            },
             files: {
               where: (files, { eq }) => eq(files.entityType, "sale"),
             },
@@ -880,11 +889,13 @@ export const salesRouter = createTRPCRouter({
           where: conditions,
           limit: limit + 1,
           with: {
-            user: true,
-            manager: true,
+            user: { columns: SAFE_USER_RELATION_COLUMNS },
+            manager: { columns: SAFE_USER_RELATION_COLUMNS },
             branch: true,
             items: { with: { product: true } },
-            assignments: { with: { user: true } },
+            assignments: {
+              with: { user: { columns: SAFE_USER_RELATION_COLUMNS } },
+            },
             files: {
               where: (files, { eq }) => eq(files.entityType, "sale"),
             },
@@ -912,8 +923,10 @@ export const salesRouter = createTRPCRouter({
         where: eq(sales.id, input.id),
         with: {
           items: { with: { product: true } },
-          user: true,
-          assignments: { with: { user: true } },
+          user: { columns: SAFE_USER_RELATION_COLUMNS },
+          assignments: {
+            with: { user: { columns: SAFE_USER_RELATION_COLUMNS } },
+          },
           customer: true,
         },
       });

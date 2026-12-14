@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
 import { notifications, pushSubscriptions } from "@/server/db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
+import {
+  getCachedUnreadSummary,
+  invalidateUnreadSummaryCache,
+} from "@/server/lib/config-cache";
 
 export const notificationsRouter = createTRPCRouter({
   getMyNotifications: protectedProcedure
@@ -35,30 +39,7 @@ export const notificationsRouter = createTRPCRouter({
     }),
 
   getUnreadSummary: protectedProcedure.query(async ({ ctx }) => {
-    const [countRow] = await ctx.db
-      .select({ count: sql<number>`cast(count(*) as integer)` })
-      .from(notifications)
-      .where(
-        and(
-          eq(notifications.userId, ctx.dbUser.id),
-          eq(notifications.isRead, false),
-        ),
-      );
-
-    const lowStockRow = await ctx.db.query.notifications.findFirst({
-      where: and(
-        eq(notifications.userId, ctx.dbUser.id),
-        eq(notifications.isRead, false),
-        sql`${notifications.title} ILIKE '%Low Stock%'`,
-      ),
-      columns: { id: true, title: true, message: true },
-      orderBy: (n, { desc }) => [desc(n.createdAt)],
-    });
-
-    return {
-      count: countRow?.count ?? 0,
-      unreadLowStockAlert: lowStockRow ?? null,
-    };
+    return getCachedUnreadSummary(ctx.db, ctx.dbUser.id);
   }),
 
   getUnreadCount: protectedProcedure
@@ -73,16 +54,8 @@ export const notificationsRouter = createTRPCRouter({
     .input(z.void())
     .output(z.object({ count: z.number() }))
     .query(async ({ ctx }) => {
-      const [result] = await ctx.db
-        .select({ count: sql<number>`cast(count(*) as integer)` })
-        .from(notifications)
-        .where(
-          and(
-            eq(notifications.userId, ctx.dbUser.id),
-            eq(notifications.isRead, false),
-          ),
-        );
-      return { count: result?.count ?? 0 };
+      const summary = await getCachedUnreadSummary(ctx.db, ctx.dbUser.id);
+      return { count: summary.count };
     }),
 
   markAsRead: protectedProcedure
@@ -106,6 +79,7 @@ export const notificationsRouter = createTRPCRouter({
             eq(notifications.userId, ctx.dbUser.id),
           ),
         );
+      await invalidateUnreadSummaryCache(ctx.dbUser.id);
 
       return { success: true };
     }),
@@ -126,6 +100,7 @@ export const notificationsRouter = createTRPCRouter({
         .update(notifications)
         .set({ isRead: true })
         .where(eq(notifications.userId, ctx.dbUser.id));
+      await invalidateUnreadSummaryCache(ctx.dbUser.id);
 
       return { success: true };
     }),

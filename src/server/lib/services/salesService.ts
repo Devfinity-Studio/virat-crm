@@ -270,25 +270,30 @@ export async function decrementInventoryStock(
   branchId: number,
   items: { productId: number; quantity: number }[],
 ): Promise<PhysicalSkuDemand[]> {
-  const physicalItems = await resolveExplodedStockItems(tx, items);
+  const physicalItems = (await resolveExplodedStockItems(tx, items)).filter(
+    (item) => item.quantity > 0,
+  );
+  if (physicalItems.length === 0) return physicalItems;
 
-  for (const item of physicalItems) {
-    if (item.quantity <= 0) continue;
+  await Promise.all(
+    physicalItems.map((item) =>
+      tx
+        .insert(inventory)
+        .values({
+          productId: item.productId,
+          branchId,
+          quantity: -item.quantity,
+        })
+        .onConflictDoUpdate({
+          target: [inventory.productId, inventory.branchId],
+          set: { quantity: sql`${inventory.quantity} - ${item.quantity}` },
+        }),
+    ),
+  );
 
-    await tx
-      .insert(inventory)
-      .values({
-        productId: item.productId,
-        branchId,
-        quantity: -item.quantity,
-      })
-      .onConflictDoUpdate({
-        target: [inventory.productId, inventory.branchId],
-        set: { quantity: sql`${inventory.quantity} - ${item.quantity}` },
-      });
-
-    await checkAndNotifyLowStock(tx, branchId, item.productId);
-  }
+  await Promise.allSettled(
+    physicalItems.map((item) => checkAndNotifyLowStock(tx, branchId, item.productId)),
+  );
 
   return physicalItems;
 }
@@ -302,23 +307,26 @@ export async function restoreInventoryStock(
   branchId: number,
   items: { productId: number; quantity: number }[],
 ): Promise<PhysicalSkuDemand[]> {
-  const physicalItems = await resolveExplodedStockItems(tx, items);
+  const physicalItems = (await resolveExplodedStockItems(tx, items)).filter(
+    (item) => item.quantity > 0,
+  );
+  if (physicalItems.length === 0) return physicalItems;
 
-  for (const item of physicalItems) {
-    if (item.quantity <= 0) continue;
-
-    await tx
-      .insert(inventory)
-      .values({
-        productId: item.productId,
-        branchId,
-        quantity: item.quantity,
-      })
-      .onConflictDoUpdate({
-        target: [inventory.productId, inventory.branchId],
-        set: { quantity: sql`${inventory.quantity} + ${item.quantity}` },
-      });
-  }
+  await Promise.all(
+    physicalItems.map((item) =>
+      tx
+        .insert(inventory)
+        .values({
+          productId: item.productId,
+          branchId,
+          quantity: item.quantity,
+        })
+        .onConflictDoUpdate({
+          target: [inventory.productId, inventory.branchId],
+          set: { quantity: sql`${inventory.quantity} + ${item.quantity}` },
+        }),
+    ),
+  );
 
   return physicalItems;
 }

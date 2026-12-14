@@ -4,7 +4,38 @@ import React, { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, RotateCcw, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { cn } from "@/lib/utils";
+import {
+  Check,
+  ChevronsUpDown,
+  Plus,
+  RotateCcw,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   applySaleItemFieldUpdate,
   createEmptySaleItem,
@@ -53,6 +84,7 @@ export function SaleItemsTable({
   const [expandedRowIds, setExpandedRowIds] = useState<Record<number, boolean>>(
     {},
   );
+  const [openRowPickerId, setOpenRowPickerId] = useState<number | null>(null);
 
   const toggleExpanded = (id: number) => {
     setExpandedRowIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -80,26 +112,22 @@ export function SaleItemsTable({
           </Button>
         </div>
       </CardHeader>
-      <CardContent className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm">
-          <thead className="bg-muted text-muted-foreground">
-            <tr>
-              <th className="w-10 rounded-tl-md p-3 text-center font-medium">
-                Sl
-              </th>
-              <th className="min-w-[200px] p-3 font-medium">Main Product</th>
-              <th className="w-32 p-3 font-medium">Brand</th>
-              <th className="w-28 p-3 font-medium">Unit</th>
-              <th className="w-24 p-3 text-right font-medium">Qty</th>
-              <th className="w-28 p-3 text-right font-medium">Rate</th>
-              <th className="w-32 p-3 text-right font-medium">Amount</th>
-              <th className="w-24 p-3 text-right font-medium">TotalPts</th>
-              <th className="w-20 rounded-tr-md p-3 text-center font-medium">
-                Edit/Del
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+      <CardContent className="overflow-x-auto p-0">
+        <Table>
+          <TableHeader className="bg-slate-50/80">
+            <TableRow>
+              <TableHead className="w-10 text-center">Sl</TableHead>
+              <TableHead className="min-w-[220px]">Main Product</TableHead>
+              <TableHead className="w-32">Brand</TableHead>
+              <TableHead className="w-28">Unit</TableHead>
+              <TableHead className="w-24 text-right">Qty</TableHead>
+              <TableHead className="w-28 text-right">Rate</TableHead>
+              <TableHead className="w-32 text-right">Amount</TableHead>
+              <TableHead className="w-24 text-right">TotalPts</TableHead>
+              <TableHead className="w-20 text-center">Edit/Del</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {saleItems.map((item, idx) => {
               const matchedProd = products.find(
                 (p) => p.id === parseInt(item.productId, 10),
@@ -109,36 +137,87 @@ export function SaleItemsTable({
 
               return (
                 <React.Fragment key={item.id}>
-                  <tr className="border-b">
-                    <td className="p-2 text-center font-medium">{idx + 1}</td>
-                    <td className="p-2">
-                      <select
-                        value={item.productId}
-                        onChange={(e) =>
-                          onUpdateItem(item.id, "productId", e.target.value)
+                  <TableRow>
+                    <TableCell className="text-center font-medium tabular-nums">
+                      {idx + 1}
+                    </TableCell>
+                    <TableCell>
+                      <Popover
+                        open={openRowPickerId === item.id}
+                        onOpenChange={(isOpen) =>
+                          setOpenRowPickerId(isOpen ? item.id : null)
                         }
-                        className="border-input bg-background focus-visible:ring-ring flex h-9 w-full rounded-md border px-3 py-1 text-sm font-medium shadow-sm transition-colors focus-visible:ring-1 focus-visible:outline-none"
                       >
-                        <option value="">Select Product...</option>
-                        {products.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.name} (₹{p.price})
-                          </option>
-                        ))}
-                        {allowQuickAdd && (
-                          <option
-                            value="__NEW__"
-                            className="font-bold text-blue-600"
+                        <PopoverTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            role="combobox"
+                            className="h-9 w-full justify-between px-3 text-left text-sm font-medium"
                           >
-                            + Add New Product...
-                          </option>
-                        )}
-                      </select>
+                            <span className="truncate">
+                              {matchedProd
+                                ? `${matchedProd.name} (₹${matchedProd.price})`
+                                : "Select Product..."}
+                            </span>
+                            <ChevronsUpDown className="ml-2 h-3.5 w-3.5 shrink-0 opacity-50" />
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent align="start" className="w-72 p-0">
+                          <Command>
+                            <CommandInput placeholder="Search product or price..." />
+                            <CommandList>
+                              <CommandEmpty>No product found.</CommandEmpty>
+                              <CommandGroup>
+                                {products.map((p) => (
+                                  <CommandItem
+                                    key={p.id}
+                                    value={`${p.name} ${p.brand ?? ""} ${p.price}`}
+                                    onSelect={() => {
+                                      onUpdateItem(item.id, "productId", String(p.id));
+                                      setOpenRowPickerId(null);
+                                    }}
+                                    className="cursor-pointer justify-between text-xs"
+                                  >
+                                    <span className="truncate">
+                                      {p.name} (₹{p.price})
+                                    </span>
+                                    <Check
+                                      className={cn(
+                                        "h-3.5 w-3.5 shrink-0 text-[#2563EB]",
+                                        item.productId === String(p.id)
+                                          ? "opacity-100"
+                                          : "opacity-0",
+                                      )}
+                                    />
+                                  </CommandItem>
+                                ))}
+                                {allowQuickAdd && (
+                                  <CommandItem
+                                    value="__NEW__ Add New Product"
+                                    onSelect={() => {
+                                      onUpdateItem(item.id, "productId", "__NEW__");
+                                      setOpenRowPickerId(null);
+                                    }}
+                                    className="cursor-pointer font-semibold text-[#2563EB]"
+                                  >
+                                    <Plus className="mr-1.5 h-3.5 w-3.5" />
+                                    Add New Product...
+                                  </CommandItem>
+                                )}
+                              </CommandGroup>
+                            </CommandList>
+                          </Command>
+                        </PopoverContent>
+                      </Popover>
                       {isCustomized && (
                         <div className="mt-1 flex items-center gap-2 text-[11px] text-amber-700">
-                          <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium">
+                          <Badge
+                            variant="secondary"
+                            className="bg-amber-100 px-1.5 py-0 text-[10px] font-medium text-amber-800"
+                          >
                             Instance override
-                          </span>
+                          </Badge>
                           <button
                             type="button"
                             onClick={() => onResetItem(item.id)}
@@ -148,8 +227,8 @@ export function SaleItemsTable({
                           </button>
                         </div>
                       )}
-                    </td>
-                    <td className="p-2">
+                    </TableCell>
+                    <TableCell>
                       <Input
                         value={item.brand}
                         onChange={(e) =>
@@ -159,8 +238,8 @@ export function SaleItemsTable({
                         aria-label={`Row ${idx + 1} brand`}
                         className="h-9 text-xs"
                       />
-                    </td>
-                    <td className="p-2">
+                    </TableCell>
+                    <TableCell>
                       <Input
                         value={item.unit}
                         onChange={(e) =>
@@ -170,8 +249,8 @@ export function SaleItemsTable({
                         aria-label={`Row ${idx + 1} unit`}
                         className="h-9 text-center text-xs"
                       />
-                    </td>
-                    <td className="p-2">
+                    </TableCell>
+                    <TableCell>
                       <Input
                         type="number"
                         min="1"
@@ -180,40 +259,40 @@ export function SaleItemsTable({
                           onUpdateItem(item.id, "quantity", e.target.value)
                         }
                         aria-label={`Row ${idx + 1} quantity`}
-                        className="h-9 text-right"
+                        className="h-9 text-right tabular-nums"
                       />
-                    </td>
-                    <td className="p-2">
+                    </TableCell>
+                    <TableCell>
                       <Input
                         value={item.rate}
                         onChange={(e) =>
                           onUpdateItem(item.id, "rate", e.target.value)
                         }
                         aria-label={`Row ${idx + 1} rate`}
-                        className="h-9 text-right font-medium"
+                        className="h-9 text-right font-medium tabular-nums"
                       />
-                    </td>
-                    <td className="p-2">
+                    </TableCell>
+                    <TableCell>
                       <Input
                         value={item.amount}
                         onChange={(e) =>
                           onUpdateItem(item.id, "amount", e.target.value)
                         }
                         aria-label={`Row ${idx + 1} amount`}
-                        className="h-9 text-right font-bold text-slate-900"
+                        className="h-9 text-right font-bold text-slate-900 tabular-nums"
                       />
-                    </td>
-                    <td className="p-2">
+                    </TableCell>
+                    <TableCell>
                       <Input
                         value={item.totalPts}
                         onChange={(e) =>
                           onUpdateItem(item.id, "totalPts", e.target.value)
                         }
                         aria-label={`Row ${idx + 1} total points`}
-                        className="h-9 text-right"
+                        className="h-9 text-right tabular-nums"
                       />
-                    </td>
-                    <td className="p-2 text-center">
+                    </TableCell>
+                    <TableCell className="text-center">
                       <div className="flex items-center justify-center gap-1">
                         <Button
                           type="button"
@@ -236,12 +315,12 @@ export function SaleItemsTable({
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                   {isExpanded && (
-                    <tr className="border-b bg-slate-50/80">
-                      <td />
-                      <td colSpan={8} className="px-2 py-2.5">
+                    <TableRow className="bg-slate-50/80">
+                      <TableCell />
+                      <TableCell colSpan={8} className="px-2 py-2.5">
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                           <div>
                             <label className="text-muted-foreground mb-1 block text-[11px] font-medium">
@@ -289,18 +368,18 @@ export function SaleItemsTable({
                               placeholder={
                                 matchedProd?.pointsPerQty?.toString() || "0"
                               }
-                              className="h-8 bg-white text-right text-xs"
+                              className="h-8 bg-white text-right text-xs tabular-nums"
                             />
                           </div>
                         </div>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   )}
                 </React.Fragment>
               );
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </CardContent>
     </Card>
   );

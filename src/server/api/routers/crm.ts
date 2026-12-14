@@ -8,6 +8,7 @@ import {
 import { customers, sales } from "@/server/db/schema";
 import { eq, and, sql, desc, or, type SQL } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
+import { SAFE_USER_COMPACT_COLUMNS } from "@/server/lib/user-projections";
 
 export const crmRouter = createTRPCRouter({
   getBranchCustomers: featureProtectedProcedure("crm")
@@ -91,6 +92,7 @@ export const crmRouter = createTRPCRouter({
           },
         },
         orderBy: [desc(customers.createdAt)],
+        limit: 500,
       });
 
       // Calculate Total Pending for all customers in ONE SQL GROUP BY query (eliminates N+1)
@@ -135,7 +137,7 @@ export const crmRouter = createTRPCRouter({
         where: eq(customers.id, input.id),
         with: {
           branch: true,
-          creator: true,
+          creator: { columns: SAFE_USER_COMPACT_COLUMNS },
         },
       });
 
@@ -148,6 +150,7 @@ export const crmRouter = createTRPCRouter({
       const orders = await db.query.sales.findMany({
         where: eq(sales.customerId, customer.id),
         orderBy: [desc(sales.createdAt)],
+        limit: 200,
       });
 
       const totalPending = orders.reduce(

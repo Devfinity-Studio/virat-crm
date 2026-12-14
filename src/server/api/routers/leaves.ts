@@ -3,6 +3,7 @@ import { createTRPCRouter, featureProtectedProcedure } from "@/server/api/trpc";
 import { leaves } from "@/server/db/schema/leaves";
 import { eq, sql, inArray } from "drizzle-orm";
 import { sendNotificationToUser } from "@/server/lib/push";
+import { SAFE_USER_RELATION_COLUMNS } from "@/server/lib/user-projections";
 
 export const leavesRouter = createTRPCRouter({
   createLeave: featureProtectedProcedure("workforce")
@@ -40,8 +41,9 @@ export const leavesRouter = createTRPCRouter({
   getLeaves: featureProtectedProcedure("workforce").query(async ({ ctx }) => {
     if (ctx.dbUser.role === "Admin") {
       return ctx.db.query.leaves.findMany({
-        with: { user: true },
+        with: { user: { columns: SAFE_USER_RELATION_COLUMNS } },
         orderBy: (leaves, { desc }) => [desc(leaves.createdAt)],
+        limit: 200,
       });
     }
 
@@ -61,8 +63,9 @@ export const leavesRouter = createTRPCRouter({
 
     return ctx.db.query.leaves.findMany({
       where: inArray(leaves.userId, allowedIds),
-      with: { user: true },
+      with: { user: { columns: SAFE_USER_RELATION_COLUMNS } },
       orderBy: (leaves, { desc }) => [desc(leaves.createdAt)],
+      limit: 200,
     });
   }),
 

@@ -10,7 +10,10 @@ import { users, userManagers, signupRequests } from "@/server/db/schema";
 import { roles } from "@/server/db/schema/roles";
 import { branches } from "@/server/db/schema/branches";
 import { eq, or, sql, desc, like, and, ne, inArray } from "drizzle-orm";
-import { getCachedRolePermission } from "@/server/lib/config-cache";
+import {
+  getCachedRolePermission,
+  invalidateUserContextCache,
+} from "@/server/lib/config-cache";
 import bcrypt from "bcryptjs";
 import {
   calculateNextEmployeeCode,
@@ -23,6 +26,7 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { r2Client, BUCKET_NAME } from "@/server/lib/r2";
 import { parseSrEmployeesFromWorkbook } from "@/server/lib/services/srEmployeeParser";
+import { SAFE_USER_RELATION_COLUMNS } from "@/server/lib/user-projections";
 
 const REQUIRED_SIGNUP_DOCS = [
   "10th marksheet",
@@ -244,13 +248,14 @@ export const usersRouter = createTRPCRouter({
     .query(async ({ ctx, input }) => {
       const user = await ctx.db.query.users.findFirst({
         where: eq(users.id, input.id),
+        columns: SAFE_USER_RELATION_COLUMNS,
         with: {
           branch: true,
           managers: {
-            with: { manager: true },
+            with: { manager: { columns: SAFE_USER_RELATION_COLUMNS } },
           },
           teamMembers: {
-            with: { user: true },
+            with: { user: { columns: SAFE_USER_RELATION_COLUMNS } },
           },
         },
       });
@@ -276,6 +281,7 @@ export const usersRouter = createTRPCRouter({
       }
       const hashedPassword = await bcrypt.hash(input.newPassword, 10);
       await ctx.db.update(users).set({ password: hashedPassword }).where(eq(users.id, input.userId));
+      await invalidateUserContextCache(input.userId);
       return { success: true };
     }),
 
@@ -284,6 +290,7 @@ export const usersRouter = createTRPCRouter({
     .input(z.object({ userId: z.string(), profilePhoto: z.string() }))
     .mutation(async ({ ctx, input }) => {
       await ctx.db.update(users).set({ profilePhoto: input.profilePhoto }).where(eq(users.id, input.userId));
+      await invalidateUserContextCache(input.userId);
       return { success: true };
     }),
 
@@ -397,6 +404,8 @@ export const usersRouter = createTRPCRouter({
         .update(users)
         .set({ password: hashedPassword })
         .where(eq(users.id, ctx.dbUser.id));
+
+      await invalidateUserContextCache(ctx.dbUser.id);
 
       return { success: true };
     }),
@@ -920,10 +929,16 @@ export const usersRouter = createTRPCRouter({
 
     return ctx.db.query.users.findMany({
       where: ne(users.role, "Developer"),
+      columns: {
+        ...SAFE_USER_RELATION_COLUMNS,
+        failedLoginAttempts: true,
+        accountLockedUntil: true,
+        lockoutReason: true,
+      },
       with: {
         branch: true,
         managers: {
-          with: { manager: true },
+          with: { manager: { columns: SAFE_USER_RELATION_COLUMNS } },
         },
       },
     });
@@ -979,6 +994,8 @@ export const usersRouter = createTRPCRouter({
         .set({ isActive: input.isActive })
         .where(eq(users.id, input.userId));
 
+      await invalidateUserContextCache(input.userId);
+
       return { success: true };
     }),
 
@@ -1023,6 +1040,8 @@ export const usersRouter = createTRPCRouter({
         })
         .where(eq(users.id, input.userId));
 
+      await invalidateUserContextCache(input.userId);
+
       return { success: true };
     }),
 
@@ -1052,6 +1071,8 @@ export const usersRouter = createTRPCRouter({
           lockoutReason: null,
         })
         .where(eq(users.id, input.userId));
+
+      await invalidateUserContextCache(input.userId);
 
       await logSystemEvent({
         eventType: "DEVELOPER_ACTION",
@@ -1181,6 +1202,8 @@ export const usersRouter = createTRPCRouter({
         }
       }
 
+      await invalidateUserContextCache(userId);
+
       return updatedUser;
     }),
 
@@ -1228,21 +1251,35 @@ export const usersRouter = createTRPCRouter({
         finalEmployeeCode = `${series}${(maxNum + 1).toString().padStart(4, '0')}`;
       }
 
-      return await ctx.db.update(users)
+      const res = await ctx.db.update(users)
         .set({
           role: input.newRole,
           employeeCode: finalEmployeeCode,
           promotionDate: input.promotionDate
         })
         .where(eq(users.id, input.userId));
+
+      await invalidateUserContextCache(input.userId);
+      return res;
     }),
 
   getOrgTree: featureProtectedProcedure("org-chart").query(async ({ ctx }) => {
-    // Fetch all active users with their managers
+    // Fetch all active users with their managers (strict non-secret columns only)
     const allUsers = await ctx.db.query.users.findMany({
       where: eq(users.isActive, true),
+      columns: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        role: true,
+        employeeCode: true,
+      },
       with: {
-        managers: true,
+        managers: {
+          columns: {
+            managerId: true,
+          },
+        },
       },
     });
 
@@ -1346,9 +1383,14 @@ export const usersRouter = createTRPCRouter({
       const passwordHash = await bcrypt.hash(input.defaultPassword, 10);
 
       return ctx.db.transaction(async (tx) => {
-        const existingUsers = await tx.query.users.findMany({
-          columns: { id: true, employeeCode: true },
-        });
+        const [existingUsers, existingManagerLinks] = await Promise.all([
+          tx.query.users.findMany({
+            columns: { id: true, employeeCode: true },
+          }),
+          tx.query.userManagers.findMany({
+            columns: { userId: true, managerId: true },
+          }),
+        ]);
         const idByCode = new Map<string, string>();
         for (const u of existingUsers) {
           if (u.employeeCode) {
@@ -1356,9 +1398,19 @@ export const usersRouter = createTRPCRouter({
           }
         }
 
-        let created = 0;
+        const toInsert: Array<{
+          firstName: string;
+          lastName: string;
+          email: string;
+          employeeCode: string;
+          password: string;
+          role: string;
+          joiningRole: string | null;
+          joiningDate: Date | null;
+          branchId: number;
+          isActive: boolean;
+        }> = [];
         let skippedExisting = 0;
-        let managersLinked = 0;
 
         for (const emp of employees) {
           const key = emp.employeeCode.trim().toLowerCase();
@@ -1366,31 +1418,42 @@ export const usersRouter = createTRPCRouter({
             skippedExisting++;
             continue;
           }
+          // Reserve code in map to guard against duplicate codes within the same file
+          idByCode.set(key, "");
+          toInsert.push({
+            firstName: emp.firstName,
+            lastName: emp.lastName,
+            email: `emp-${emp.employeeCode.toLowerCase()}@viratbio.local`,
+            employeeCode: emp.employeeCode,
+            password: passwordHash,
+            role: emp.role,
+            joiningRole: emp.joiningRole,
+            joiningDate: emp.joiningDate,
+            branchId: input.branchId,
+            isActive: true,
+          });
+        }
 
-          const [inserted] = await tx
+        let created = 0;
+        if (toInsert.length > 0) {
+          const insertedUsers = await tx
             .insert(users)
-            .values({
-              firstName: emp.firstName,
-              lastName: emp.lastName,
-              email: `emp-${emp.employeeCode.toLowerCase()}@viratbio.local`,
-              employeeCode: emp.employeeCode,
-              password: passwordHash,
-              role: emp.role,
-              joiningRole: emp.joiningRole,
-              joiningDate: emp.joiningDate,
-              branchId: input.branchId,
-              isActive: true,
-            })
+            .values(toInsert)
             .onConflictDoNothing()
-            .returning({ id: users.id });
-
-          if (inserted?.id) {
-            idByCode.set(key, inserted.id);
-            created++;
-          } else {
-            skippedExisting++;
+            .returning({ id: users.id, employeeCode: users.employeeCode });
+          created = insertedUsers.length;
+          skippedExisting += toInsert.length - insertedUsers.length;
+          for (const inserted of insertedUsers) {
+            if (inserted.employeeCode) {
+              idByCode.set(inserted.employeeCode.trim().toLowerCase(), inserted.id);
+            }
           }
         }
+
+        const existingLinkSet = new Set(
+          existingManagerLinks.map((l) => `${l.userId}|${l.managerId}`),
+        );
+        const managerLinksToInsert: Array<{ userId: string; managerId: string }> = [];
 
         for (const emp of employees) {
           if (!emp.managerEmployeeCode) continue;
@@ -1399,17 +1462,18 @@ export const usersRouter = createTRPCRouter({
             emp.managerEmployeeCode.trim().toLowerCase(),
           );
           if (!userId || !managerId || userId === managerId) continue;
-
-          const existingLink = await tx.query.userManagers.findFirst({
-            where: and(
-              eq(userManagers.userId, userId),
-              eq(userManagers.managerId, managerId),
-            ),
-          });
-          if (!existingLink) {
-            await tx.insert(userManagers).values({ userId, managerId });
-            managersLinked++;
+          const linkKey = `${userId}|${managerId}`;
+          if (!existingLinkSet.has(linkKey)) {
+            existingLinkSet.add(linkKey);
+            managerLinksToInsert.push({ userId, managerId });
           }
+        }
+
+        if (managerLinksToInsert.length > 0) {
+          await tx
+            .insert(userManagers)
+            .values(managerLinksToInsert)
+            .onConflictDoNothing();
         }
 
         return {
@@ -1417,7 +1481,7 @@ export const usersRouter = createTRPCRouter({
           skippedBlankECodeCount,
           created,
           skippedExisting,
-          managersLinked,
+          managersLinked: managerLinksToInsert.length,
         };
       });
     }),

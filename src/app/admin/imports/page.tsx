@@ -12,6 +12,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { toast } from "sonner";
 import ExcelJS from "exceljs";
 import { cn } from "@/lib/utils";
@@ -126,7 +134,7 @@ export default function AdminImportsPage() {
   return (
     <DashboardLayout>
       <FeatureGate featureKey="admin">
-        <div className="mx-auto max-w-5xl space-y-8 p-8 pb-32">
+        <div className="mx-auto max-w-5xl space-y-6 pb-16">
           <div className="flex items-center gap-6">
             <Link href="/admin/manage">
           <Button
@@ -320,31 +328,30 @@ export default function AdminImportsPage() {
                   Detailed Error Report
                 </h3>
                 <div className="border-border overflow-hidden rounded-2xl border">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="bg-secondary/50 text-muted-foreground text-[11px] font-black tracking-wider uppercase">
-                        <th className="px-6 py-3 text-left">Row</th>
-                        <th className="px-6 py-3 text-left">
+                  <Table>
+                    <TableHeader className="bg-secondary/50">
+                      <TableRow>
+                        <TableHead className="px-6 py-3 text-left text-[11px] font-black tracking-wider uppercase">
+                          Row
+                        </TableHead>
+                        <TableHead className="px-6 py-3 text-left text-[11px] font-black tracking-wider uppercase">
                           Issue Description
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-border divide-y font-medium">
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {results.errors.map((err, i) => (
-                        <tr
-                          key={i}
-                          className="transition-colors hover:bg-red-50/20"
-                        >
-                          <td className="text-foreground px-6 py-4 font-bold tabular-nums">
+                        <TableRow key={i} className="hover:bg-red-50/20">
+                          <TableCell className="text-foreground px-6 py-4 font-bold tabular-nums">
                             Row #{err.row}
-                          </td>
-                          <td className="px-6 py-4 text-xs font-bold text-red-600">
+                          </TableCell>
+                          <TableCell className="px-6 py-4 text-xs font-bold text-red-600">
                             {err.error}
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       ))}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 </div>
               </div>
             )}

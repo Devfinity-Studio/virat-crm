@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { defaultCache } from "@serwist/next/worker";
-import { type PrecacheEntry, Serwist, StaleWhileRevalidate } from "serwist";
+import { type PrecacheEntry, Serwist, NetworkOnly } from "serwist";
 
 declare const self: ServiceWorkerGlobalScope & {
   __SW_MANIFEST: (PrecacheEntry | string)[] | undefined;
@@ -15,10 +15,7 @@ const serwist = new Serwist({
     ...defaultCache,
     {
       matcher: ({ url }) => url.pathname.startsWith("/api/trpc"),
-      handler: new StaleWhileRevalidate({
-        cacheName: "trpc-cache",
-        plugins: [],
-      }),
+      handler: new NetworkOnly(),
     },
   ],
 });

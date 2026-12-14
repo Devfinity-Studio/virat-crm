@@ -6,6 +6,21 @@ import { DashboardLayout } from "../../_components/layout/DashboardLayout";
 import { api } from "@/trpc/react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { toast } from "sonner";
 import {
   Loader2,
@@ -681,18 +696,21 @@ export default function NewSale() {
                   <Label>
                     Branch <span className="text-red-500">*</span>
                   </Label>
-                  <select
-                    value={branchId}
-                    onChange={(e) => setBranchId(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  <Select
+                    value={branchId || undefined}
+                    onValueChange={setBranchId}
                   >
-                    <option value="">Select Branch</option>
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="h-10 w-full">
+                      <SelectValue placeholder="Select Branch" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {branches.map((b) => (
+                        <SelectItem key={b.id} value={String(b.id)}>
+                          {b.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 {/* Order No */}
                 <div className="space-y-1">
@@ -901,11 +919,9 @@ export default function NewSale() {
                     </Button>
                   </div>
                   {villageSearchResults.length > 0 && (
-                    <select
-                      className="mt-2 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                      onChange={(e) => {
-                        const selected =
-                          villageSearchResults[e.target.selectedIndex - 1];
+                    <Select
+                      onValueChange={(idxStr) => {
+                        const selected = villageSearchResults[Number(idxStr)];
                         if (selected) {
                           setVillage(selected.Name);
                           setDistrict(selected.District);
@@ -915,13 +931,17 @@ export default function NewSale() {
                         }
                       }}
                     >
-                      <option value="">-- Select Village Result --</option>
-                      {villageSearchResults.map((v, i) => (
-                        <option key={i} value={v.Name}>
-                          {v.Name}, {v.District}, {v.State} ({v.Pincode})
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="mt-2 h-10 w-full">
+                        <SelectValue placeholder="-- Select Village Result --" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {villageSearchResults.map((v, i) => (
+                          <SelectItem key={i} value={String(i)}>
+                            {v.Name}, {v.District}, {v.State} ({v.Pincode})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   )}
                 </div>
 
@@ -1039,11 +1059,16 @@ export default function NewSale() {
                 <div className="space-y-1 lg:col-span-2">
                   <Label>S/O, W/O, D/O</Label>
                   <div className="flex gap-2">
-                    <select className="w-20 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background">
-                      <option>S/O</option>
-                      <option>W/O</option>
-                      <option>D/O</option>
-                    </select>
+                    <Select defaultValue="S/O">
+                      <SelectTrigger className="h-10 w-24">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="S/O">S/O</SelectItem>
+                        <SelectItem value="W/O">W/O</SelectItem>
+                        <SelectItem value="D/O">D/O</SelectItem>
+                      </SelectContent>
+                    </Select>
                     <Input
                       className="flex-1"
                       value={so}
@@ -1165,49 +1190,44 @@ export default function NewSale() {
                   </Button>
                 </div>
               </CardHeader>
-              <CardContent className="overflow-x-auto">
-                <table className="w-full text-sm text-left border-collapse">
-                  <thead className="bg-muted text-muted-foreground">
-                    <tr>
-                      <th className="font-medium p-3 w-12 text-center rounded-tl-md">
-                        Sl
-                      </th>
-                      <th className="font-medium p-3">Main Product</th>
-                      <th className="font-medium p-3 w-40">Offer Number</th>
-                      <th className="font-medium p-3">Free Product</th>
-                      <th className="font-medium p-3 w-24">Free Unit</th>
-                      <th className="font-medium p-3 w-12 text-center rounded-tr-md">
-                        Del
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
+              <CardContent className="overflow-x-auto p-0">
+                <Table>
+                  <TableHeader className="bg-slate-50/80">
+                    <TableRow>
+                      <TableHead className="w-12 text-center">Sl</TableHead>
+                      <TableHead>Main Product</TableHead>
+                      <TableHead className="w-40">Offer Number</TableHead>
+                      <TableHead>Free Product</TableHead>
+                      <TableHead className="w-24">Free Unit</TableHead>
+                      <TableHead className="w-12 text-center">Del</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {freeItems.map((item: any, idx: number) => (
-                      <tr key={item.id} className="border-b">
-                        <td className="p-2 text-center font-medium">
+                      <TableRow key={item.id}>
+                        <TableCell className="text-center font-medium tabular-nums">
                           {idx + 1}
-                        </td>
-                        <td className="p-2">
-                          <select
-                            value={item.productId}
-                            onChange={(e) =>
-                              updateFreeItem(
-                                item.id,
-                                "productId",
-                                e.target.value,
-                              )
+                        </TableCell>
+                        <TableCell>
+                          <Select
+                            value={item.productId ? String(item.productId) : undefined}
+                            onValueChange={(val) =>
+                              updateFreeItem(item.id, "productId", val)
                             }
-                            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                           >
-                            <option value="">Select Product...</option>
-                            {products.map((p: any) => (
-                              <option key={p.id} value={p.id}>
-                                {p.name}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="p-2">
+                            <SelectTrigger className="h-9 w-full">
+                              <SelectValue placeholder="Select Product..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {products.map((p: any) => (
+                                <SelectItem key={p.id} value={String(p.id)}>
+                                  {p.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                        <TableCell>
                           <Input
                             value={item.offerNumber}
                             onChange={(e) =>
@@ -1219,8 +1239,8 @@ export default function NewSale() {
                             }
                             className="h-9"
                           />
-                        </td>
-                        <td className="p-2">
+                        </TableCell>
+                        <TableCell>
                           <Input
                             value={item.freeProduct}
                             onChange={(e) =>
@@ -1232,8 +1252,8 @@ export default function NewSale() {
                             }
                             className="h-9"
                           />
-                        </td>
-                        <td className="p-2">
+                        </TableCell>
+                        <TableCell>
                           <Input
                             type="number"
                             min="1"
@@ -1247,8 +1267,8 @@ export default function NewSale() {
                             }
                             className="h-9 text-right"
                           />
-                        </td>
-                        <td className="p-2 text-center">
+                        </TableCell>
+                        <TableCell className="text-center">
                           <Button
                             type="button"
                             variant="ghost"
@@ -1263,11 +1283,11 @@ export default function NewSale() {
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </CardContent>
             </Card>
 

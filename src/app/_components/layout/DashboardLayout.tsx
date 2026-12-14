@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Home, LogOut } from "lucide-react";
 import { DesktopSidebar } from "./DesktopSidebar";
 import { useSyncManager } from "@/hooks/use-sync-manager";
@@ -10,6 +11,7 @@ import { api } from "@/trpc/react";
 import { SuspendedView } from "../dashboard/SuspendedView";
 import { usePathname, useRouter } from "next/navigation";
 import { NotificationBell } from "../notifications/NotificationBell";
+import { CommandPalette } from "./CommandPalette";
 import { AlertTriangle, X } from "lucide-react";
 import { BottomNav } from "./BottomNav";
 import { locationEngine } from "@/lib/location-engine";
@@ -19,6 +21,15 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { isSyncing, pendingCount } = useSyncManager();
   const pathname = usePathname();
   const router = useRouter();
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const update = () => setIsMobileViewport(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   const handleLogout = async () => {
     locationEngine.stopTracking();
@@ -37,11 +48,17 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
 
   const { error } = api.users.getMe.useQuery(undefined, {
     retry: false,
+    staleTime: 5 * 60 * 1000,
   });
 
   const { data: unreadSummary, refetch } =
     api.notifications.getUnreadSummary.useQuery(undefined, {
-      refetchInterval: 30000,
+      staleTime: 60 * 1000,
+      refetchInterval: () =>
+        typeof document !== "undefined" &&
+        document.visibilityState === "visible"
+          ? 180_000
+          : false,
     });
   const markAsRead = api.notifications.markAsRead.useMutation({
     onSuccess: () => void refetch(),
@@ -86,7 +103,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="text-foreground flex min-h-screen bg-emerald-50/30">
+    <div className="text-foreground flex min-h-screen bg-[#F8FAFC]">
       <DesktopSidebar />
       <div className="flex w-full flex-col pb-[calc(4.5rem+env(safe-area-inset-bottom,16px))] md:pb-0">
         {(pendingCount > 0 || isSyncing) && (
@@ -137,24 +154,26 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* Native Top Navigation Header */}
-        <header className="sticky top-0 z-40 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b border-slate-200 bg-white px-4 pt-[env(safe-area-inset-top)] shadow-sm md:border-transparent md:bg-gradient-to-r md:from-green-600 md:via-emerald-500 md:to-orange-500 md:h-16 md:px-8 md: md: md:">
+        {/* Top Utility Navigation Header (Virat CRM Light) */}
+        <header className="sticky top-0 z-40 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b border-slate-200 bg-white/95 backdrop-blur-sm px-4 pt-[env(safe-area-inset-top)] md:h-16 md:px-8">
           <div className="flex items-center gap-3">
-            <button 
+            <button
               onClick={() => router.push("/")}
-              className="rounded-xl p-2 text-slate-700 hover:bg-slate-100 md:bg-white/20 md:text-white transition-colors md:hover:bg-white/30"
+              aria-label="Go to Dashboard"
+              className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 hover:text-[#2563EB] transition-colors"
             >
               <Home className="h-5 w-5" />
             </button>
-            <h2 className="text-lg font-bold tracking-tight text-slate-900 shadow-none md:text-white md:shadow-sm">
+            <h2 className="text-lg font-bold tracking-tight text-slate-900">
               {getPageTitle(pathname)}
             </h2>
           </div>
           <div className="flex items-center gap-3">
+            <CommandPalette />
             <NotificationBell />
             <button
               onClick={handleLogout}
-              className="flex items-center justify-center rounded-xl p-2 text-slate-700 hover:bg-red-50 hover:text-red-600 md:bg-white/20 md:text-white md:hover:bg-red-500 transition-colors"
+              className="flex items-center justify-center rounded-xl p-2 text-slate-600 hover:bg-red-50 hover:text-red-600 transition-colors"
               title="Logout"
             >
               <LogOut className="h-5 w-5" />
@@ -162,15 +181,14 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className={cn(
-          "flex-1 p-4 md:p-6 lg:p-8 transition-colors",
-          pathname === "/" ? "bg-gradient-to-br from-green-200/80 via-emerald-100 to-orange-200/80 md:bg-none" : ""
-        )}>
+        <main className="flex-1 bg-[#F8FAFC] p-4 md:p-6 lg:p-8 transition-colors">
           <ErrorBoundary>{children}</ErrorBoundary>
         </main>
-        <div className="md:hidden">
-          <BottomNav />
-        </div>
+        {isMobileViewport && (
+          <div className="md:hidden">
+            <BottomNav />
+          </div>
+        )}
       </div>
     </div>
   );
