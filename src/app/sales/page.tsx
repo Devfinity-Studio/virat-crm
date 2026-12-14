@@ -33,7 +33,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Plus, Check, X, Loader2, FileText, Search, Trash2, Printer, Download } from "lucide-react";
+import { Plus, Check, X, Loader2, FileText, Search, Trash2, Printer, Download, Pencil } from "lucide-react";
 import * as ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 import Link from "next/link";
@@ -74,6 +74,7 @@ export default function SalesDashboard() {
     staleTime: 5 * 60_000,
   });
   const canApprove = user?.role === "Admin" || user?.role === "Manager";
+  const canManageSales = user?.role === "Admin" || user?.role === "Developer";
 
   const {
     data: salesData,
@@ -289,7 +290,7 @@ export default function SalesDashboard() {
             </div>
 
             {isLoading ? (
-              <TableSkeleton rows={6} cols={5} />
+              <TableSkeleton rows={6} cols={canManageSales ? 6 : 5} />
             ) : filteredSales.length === 0 ? (
               <Card className="flex flex-col items-center justify-center border-dashed bg-slate-50/50 p-12 text-center">
                 <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100">
@@ -313,6 +314,9 @@ export default function SalesDashboard() {
                         <TableHead>Date</TableHead>
                         <TableHead className="text-right">Amount</TableHead>
                         <TableHead className="text-right">Status</TableHead>
+                        {canManageSales && (
+                          <TableHead className="text-right">Actions</TableHead>
+                        )}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -350,6 +354,36 @@ export default function SalesDashboard() {
                               {sale.status}
                             </Badge>
                           </TableCell>
+                          {canManageSales && (
+                            <TableCell
+                              className="text-right"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="flex items-center justify-end gap-1.5">
+                                <Button
+                                  asChild
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 px-2.5 text-xs font-medium"
+                                >
+                                  <Link href={`/sales/${sale.id}/edit`}>
+                                    <Pencil className="mr-1 h-3.5 w-3.5" />
+                                    Edit
+                                  </Link>
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 border-rose-200 px-2.5 text-xs font-medium text-rose-600 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+                                  disabled={isDeleting}
+                                  onClick={() => setSaleToDelete(sale.id)}
+                                >
+                                  <Trash2 className="mr-1 h-3.5 w-3.5" />
+                                  Delete
+                                </Button>
+                              </div>
+                            </TableCell>
+                          )}
                         </TableRow>
                       ))}
                     </TableBody>
@@ -505,7 +539,7 @@ export default function SalesDashboard() {
                         </Link>
                     </div>
 
-                    {user?.role === "Admin" && (
+                    {canManageSales && (
                       <div className="flex flex-col gap-3 pt-4">
                         <Link
                           href={`/sales/${selectedSale.id}/edit`}
