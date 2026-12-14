@@ -471,7 +471,7 @@ export const salesRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      if (ctx.dbUser.role !== "Admin") {
+      if (ctx.dbUser.role !== "Admin" && ctx.dbUser.role !== "Developer") {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "Only Admins can edit sales",
@@ -1053,7 +1053,7 @@ export const salesRouter = createTRPCRouter({
   deleteSale: featureProtectedProcedure("sales")
     .input(z.object({ id: z.number() }))
     .mutation(async ({ ctx, input }) => {
-      if (ctx.dbUser.role !== "Admin") {
+      if (ctx.dbUser.role !== "Admin" && ctx.dbUser.role !== "Developer") {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "Only Admins can delete sales.",
