@@ -9,7 +9,6 @@ import {
   TrendingUp,
   Search,
   Plus,
-  Filter,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -161,12 +160,6 @@ export default function InventoryPage() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
-              <div className="flex items-center gap-2">
-                <button className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 transition-all hover:bg-slate-100">
-                  <Filter className="h-4 w-4" />
-                  Filters
-                </button>
-              </div>
             </div>
 
             <div className="flex flex-col divide-y divide-slate-100">
@@ -305,12 +298,6 @@ export default function InventoryPage() {
                     placeholder="Auto-generated"
                     className="focus:ring-primary/20 focus:border-primary w-full rounded-xl border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm uppercase transition-all outline-none focus:ring-2 opacity-70 cursor-not-allowed"
                     value={newProduct.sku}
-                    onChange={(e) =>
-                      setNewProduct({
-                        ...newProduct,
-                        sku: e.target.value.toUpperCase(),
-                      })
-                    }
                   />
                 </div>
                 <div className="space-y-1.5">

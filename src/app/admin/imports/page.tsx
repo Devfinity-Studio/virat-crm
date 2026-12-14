@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import ExcelJS from "exceljs";
 import { cn } from "@/lib/utils";
+import { DashboardLayout } from "@/app/_components/layout/DashboardLayout";
+import { FeatureGate } from "@/app/_components/auth/FeatureGate";
 
 interface ImportSummary {
   total: number;
@@ -122,9 +124,11 @@ export default function AdminImportsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8 p-8 pb-32">
-      <div className="flex items-center gap-6">
-        <Link href="/admin">
+    <DashboardLayout>
+      <FeatureGate featureKey="admin">
+        <div className="mx-auto max-w-5xl space-y-8 p-8 pb-32">
+          <div className="flex items-center gap-6">
+            <Link href="/admin/manage">
           <Button
             variant="ghost"
             size="icon"
@@ -347,6 +351,8 @@ export default function AdminImportsPage() {
           </div>
         </div>
       )}
-    </div>
+        </div>
+      </FeatureGate>
+    </DashboardLayout>
   );
 }

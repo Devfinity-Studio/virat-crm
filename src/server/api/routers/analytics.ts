@@ -5,7 +5,6 @@ import {
   branches,
   employeeLocations,
   leaves,
-  performanceSnapshots,
   sales,
   users,
 } from "@/server/db/schema";
@@ -37,38 +36,11 @@ export const analyticsRouter = createTRPCRouter({
       const effectiveBranchId =
         ctx.dbUser.role === "Admin" ? input.branchId : ctx.dbUser.branchId;
 
-      if (input.preset === "all") {
-        const filters: SQL[] = [eq(performanceSnapshots.entityType, "branch")];
-        if (effectiveBranchId) {
-          filters.push(
-            eq(performanceSnapshots.entityId, effectiveBranchId.toString()),
-          );
-        }
-
-        const snapshots = await ctx.db
-          .select({
-            revenue: sql<string>`sum((metrics->>'revenue')::numeric)`,
-            count: sql<string>`sum((metrics->>'salesCount')::numeric)`,
-            qty: sql<string>`sum((metrics->>'totalQty')::numeric)`,
-          })
-          .from(performanceSnapshots)
-          .where(and(...filters));
-
-        const s = snapshots[0];
-        return {
-          revenue: parseFloat(s?.revenue ?? "0"),
-          balance: 0,
-          count: parseInt(s?.count ?? "0"),
-          quantity: parseInt(s?.qty ?? "0"),
-        };
+      const filters: SQL[] = [eq(sales.status, "Approved")];
+      if (input.preset !== "all") {
+        const { start, end } = getDateRange(input.preset);
+        filters.push(gte(sales.createdAt, start), lte(sales.createdAt, end));
       }
-
-      const { start, end } = getDateRange(input.preset);
-      const filters: SQL[] = [
-        gte(sales.createdAt, start),
-        lte(sales.createdAt, end),
-        eq(sales.status, "Approved"),
-      ];
 
       if (effectiveBranchId) {
         filters.push(eq(sales.branchId, effectiveBranchId));
@@ -105,30 +77,11 @@ export const analyticsRouter = createTRPCRouter({
         });
       }
 
-      if (input.preset === "all") {
-        const result = await ctx.db
-          .select({
-            branchId: performanceSnapshots.entityId,
-            revenue: sql<string>`sum((metrics->>'revenue')::numeric)`,
-            count: sql<string>`sum((metrics->>'salesCount')::numeric)`,
-          })
-          .from(performanceSnapshots)
-          .where(eq(performanceSnapshots.entityType, "branch"))
-          .groupBy(performanceSnapshots.entityId);
-
-        const branchList = await ctx.db.query.branches.findMany();
-        const branchMap = new Map(
-          branchList.map((b) => [b.id.toString(), b.name]),
-        );
-
-        return result.map((r) => ({
-          name: branchMap.get(r.branchId!) ?? "Unknown",
-          revenue: parseFloat(r.revenue ?? "0"),
-          count: parseInt(r.count ?? "0"),
-        }));
+      const filters: SQL[] = [eq(sales.status, "Approved")];
+      if (input.preset !== "all") {
+        const { start, end } = getDateRange(input.preset);
+        filters.push(gte(sales.createdAt, start), lte(sales.createdAt, end));
       }
-
-      const { start, end } = getDateRange(input.preset);
 
       const result = await ctx.db
         .select({
@@ -138,13 +91,7 @@ export const analyticsRouter = createTRPCRouter({
         })
         .from(sales)
         .innerJoin(branches, eq(sales.branchId, branches.id))
-        .where(
-          and(
-            gte(sales.createdAt, start),
-            lte(sales.createdAt, end),
-            eq(sales.status, "Approved"),
-          ),
-        )
+        .where(and(...filters))
         .groupBy(branches.name);
 
       return result.map((r) => ({

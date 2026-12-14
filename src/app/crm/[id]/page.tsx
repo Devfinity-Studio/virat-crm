@@ -235,7 +235,7 @@ export default function CustomerDetailPage() {
                                 ₹{Number(order.balanceAmount).toLocaleString()}
                               </span>
                             </div>
-                            <Link href={`/sales/${order.id}`}>
+                            <Link href={`/sales/print/${order.id}`}>
                               <Button
                                 variant="ghost"
                                 size="icon"

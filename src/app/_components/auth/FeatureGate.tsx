@@ -27,11 +27,13 @@ export function FeatureGate({
 
   const isLoading = userLoading || permissionsLoading;
 
-  // Admins bypass all gates
-  if (user?.role === "Admin") return <>{children}</>;
+  // Admins and Developers bypass all gates
+  if (user?.role === "Admin" || user?.role === "Developer") return <>{children}</>;
 
+  const isGloballyDisabled =
+    user?.disabledFeaturesGlobal?.includes(featureKey) ?? false;
   const permission = rolePermissions?.find((p) => p.featureKey === featureKey);
-  const isEnabled = permission ? permission.isEnabled : false;
+  const isEnabled = !isGloballyDisabled && (permission ? permission.isEnabled : false);
 
   if (isLoading) {
     return (

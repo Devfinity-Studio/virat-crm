@@ -62,23 +62,26 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         <img src="/logo-removebg-preview.png" alt="Virat Bio Plaantec Logo" className="h-8 object-contain md:hidden" />
       </>
     );
-    if (path.startsWith("/sales")) return "Sales Register";
-    if (path.startsWith("/products")) return "Product Master";
-    if (path.startsWith("/inventory")) return "Inventory & Stock";
-    if (path.startsWith("/crm")) return "Customer Master";
-    if (path.startsWith("/reports")) return "Daily Activity Reports";
-    if (path.startsWith("/attendance")) return "Workforce Management";
-    if (path.startsWith("/admin/live-map")) return "Live Field View";
-    if (path.startsWith("/admin/reports")) return "Intelligence & Analytics";
-    if (path.startsWith("/admin/org-chart")) return "Organization Structure";
-    if (path.startsWith("/documents")) return "Document Repository";
+    if (path.startsWith("/sales")) return "Sales Invoices";
+    if (path.startsWith("/advances")) return "Advance Bookings";
+    if (path.startsWith("/replacements")) return "Replacements";
+    if (path.startsWith("/products")) return "Products & BOM";
+    if (path.startsWith("/inventory")) return "Branch Stock";
+    if (path.startsWith("/crm")) return "Customers";
+    if (path.startsWith("/reports/mileage")) return "Mileage & Travel";
+    if (path.startsWith("/reports/field-support")) return "Field Support Log";
+    if (path.startsWith("/reports")) return "Daily Activity Log";
+    if (path.startsWith("/admin/live-map")) return "Live Team Map";
+    if (path.startsWith("/admin/reports")) return "Performance & BPS";
+    if (path.startsWith("/admin/org-chart")) return "Team Hierarchy";
     if (path.startsWith("/admin/feature-access"))
-      return "Feature Access Control";
-    if (path.startsWith("/admin/users")) return "User & Agent Management";
-    if (path.startsWith("/admin/exports")) return "Bulk Data Export";
-    if (path.startsWith("/admin/imports")) return "Bulk Data Import";
-    if (path.startsWith("/admin/developer")) return "Developer Sandbox Console";
-    if (path.startsWith("/profile")) return "User Profile Settings";
+      return "Role Permissions";
+    if (path.startsWith("/admin/users")) return "Employees & Signups";
+    if (path.startsWith("/admin/manage")) return "Branches & E-Codes";
+    if (path.startsWith("/admin/exports")) return "Export Data";
+    if (path.startsWith("/admin/imports")) return "Import Products";
+    if (path.startsWith("/admin/developer")) return "Developer Console";
+    if (path.startsWith("/profile")) return "My Profile";
     return "VBPL Portal";
   };
 

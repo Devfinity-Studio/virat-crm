@@ -1,6 +1,7 @@
 "use client";
 
 import { DashboardLayout } from "../_components/layout/DashboardLayout";
+import { FeatureGate } from "../_components/auth/FeatureGate";
 import { api } from "@/trpc/react";
 import {
   Card,
@@ -11,7 +12,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Plus, Check, X, Loader2, FileText, Download, UserCheck, Package } from "lucide-react";
+import { Plus, Loader2, FileText, Download, UserCheck, Package } from "lucide-react";
 import * as ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 import Link from "next/link";
@@ -26,15 +27,7 @@ export default function ReplacementsDashboard() {
   const {
     data: replacements,
     isLoading,
-    refetch,
   } = api.replacements.getReplacements.useQuery();
-  const { mutate: updateStatus, isPending: isUpdating } =
-    api.replacements.updateReplacementStatus.useMutation({
-      onSuccess: () => refetch(),
-      onError: (error) => {
-        alert(`Status update failed: ${error.message}`);
-      },
-    });
 
   const filteredReplacements =
     replacements?.filter((req) => filter === "All" || req.status === filter) ??
@@ -130,7 +123,8 @@ export default function ReplacementsDashboard() {
 
   return (
     <DashboardLayout>
-      <div className="flex flex-col space-y-4">
+      <FeatureGate featureKey="sales">
+        <div className="flex flex-col space-y-4">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Replacements
@@ -327,6 +321,7 @@ export default function ReplacementsDashboard() {
           </div>
         )}
       </div>
+      </FeatureGate>
     </DashboardLayout>
   );
 }

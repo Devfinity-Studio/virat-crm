@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/server/db";
 import { employeeLocations } from "@/server/db/schema/employeeLocations";
 import { dailyMileage } from "@/server/db/schema/daily_mileage";
-import { distance } from "@turf/turf";
-import { point } from "@turf/helpers";
+import { distance, point } from "@turf/turf";
 import { gte, sql } from "drizzle-orm";
 
 export const maxDuration = 300; // Vercel Cron Max duration (5 mins)
@@ -87,7 +86,7 @@ export async function POST(request: Request) {
           const dist = distance(
             point([lastValidPoint.longitude, lastValidPoint.latitude]),
             point([currentPoint.longitude, currentPoint.latitude]),
-            "meters",
+            { units: "meters" },
           );
 
           if (dist >= 10 && dist < 100000) {

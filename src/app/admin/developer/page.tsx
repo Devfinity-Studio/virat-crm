@@ -45,13 +45,15 @@ import { toast } from "sonner";
 
 const AVAILABLE_FEATURES = [
   { key: "dashboard", name: "Dashboard Overview" },
-  { key: "crm", name: "CRM / Customers" },
-  { key: "sales", name: "Sales / Orders" },
-  { key: "inventory", name: "Inventory Management" },
-  { key: "workforce", name: "Workforce / Team" },
-  { key: "documents", name: "Documents Vault" },
-  { key: "replacements", name: "Replacements" },
-  { key: "performance", name: "Performance Audits" },
+  { key: "crm", name: "Customers (CRM)" },
+  { key: "sales", name: "Sales, Advances & Replacements" },
+  { key: "inventory", name: "Branch Stock & Catalog" },
+  { key: "reports", name: "Daily, Mileage & BPS Reports" },
+  { key: "field-support", name: "Field Support Log" },
+  { key: "live-map", name: "Live Team Map" },
+  { key: "org-chart", name: "Team Hierarchy" },
+  { key: "admin", name: "Admin Tools" },
+  { key: "add-employee-without-docs", name: "Add Employee Without Docs" },
 ];
 
 function formatDevice(ua?: string | null) {

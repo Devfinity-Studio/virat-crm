@@ -7,7 +7,6 @@ import {
   Home,
   ShoppingBag,
   Users,
-  FileText,
   User,
   MapPin,
   BarChart3,
@@ -16,13 +15,19 @@ import {
   Contact,
   Download,
   Upload,
-  Sliders,
   RefreshCcw,
   PanelLeftClose,
   PanelLeftOpen,
   ChevronDown,
   ChevronUp,
   Package,
+  Wallet,
+  Boxes,
+  ClipboardList,
+  Route,
+  UserCheck,
+  Building2,
+  Terminal,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -31,7 +36,15 @@ import { api } from "@/trpc/react";
 export function DesktopSidebar({ isMobile = false }: { isMobile?: boolean }) {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({ "Main": true, "Sales & Operations": true, "HR Transactions": true, "Administration": true, "Settings": true });
+  const [expandedCategories, setExpandedCategories] = useState<
+    Record<string, boolean>
+  >({
+    Overview: true,
+    "Sales & Customers": true,
+    "Catalog & Stock": true,
+    "Field & Reports": true,
+    "Admin & Account": true,
+  });
   const { data: user, isLoading: userLoading } = api.users.getMe.useQuery();
   const { data: rolePermissions, isLoading: permissionsLoading } =
     api.permissions.getForRole.useQuery(
@@ -58,7 +71,7 @@ export function DesktopSidebar({ isMobile = false }: { isMobile?: boolean }) {
 
   const linkCategories = [
     {
-      title: "Main",
+      title: "Overview",
       links: [
         {
           href: "/",
@@ -66,27 +79,27 @@ export function DesktopSidebar({ isMobile = false }: { isMobile?: boolean }) {
           icon: Home,
           hidden: !getIsFeatureEnabled("dashboard"),
         },
-        {
-          href: "/crm",
-          label: "Customer Master",
-          icon: Contact,
-          hidden: !getIsFeatureEnabled("crm"),
-        },
       ],
     },
     {
-      title: "Sales & Operations",
+      title: "Sales & Customers",
       links: [
         {
+          href: "/crm",
+          label: "Customers",
+          icon: Contact,
+          hidden: !getIsFeatureEnabled("crm"),
+        },
+        {
           href: "/sales",
-          label: "Sales Register",
+          label: "Sales Invoices",
           icon: ShoppingBag,
           hidden: !getIsFeatureEnabled("sales"),
         },
         {
           href: "/advances",
-          label: "Advance Register",
-          icon: ShoppingBag,
+          label: "Advance Bookings",
+          icon: Wallet,
           hidden: !getIsFeatureEnabled("sales"),
         },
         {
@@ -95,123 +108,116 @@ export function DesktopSidebar({ isMobile = false }: { isMobile?: boolean }) {
           icon: RefreshCcw,
           hidden: !getIsFeatureEnabled("sales"),
         },
+      ],
+    },
+    {
+      title: "Catalog & Stock",
+      links: [
         {
           href: "/inventory",
-          label: "Inventory",
-          icon: FileText,
+          label: "Branch Stock",
+          icon: Boxes,
           hidden: !getIsFeatureEnabled("inventory"),
         },
         {
           href: "/products",
-          label: "Products Master",
+          label: "Products & BOM",
           icon: Package,
-          hidden: !getIsFeatureEnabled("sales") && !getIsFeatureEnabled("inventory"),
+          hidden:
+            !getIsFeatureEnabled("sales") && !getIsFeatureEnabled("inventory"),
         },
+      ],
+    },
+    {
+      title: "Field & Reports",
+      links: [
         {
           href: "/reports",
-          label: "Daily Reports",
-          icon: FileText,
+          label: "Daily Activity Log",
+          icon: ClipboardList,
           hidden: !getIsFeatureEnabled("reports"),
         },
         {
           href: "/reports/mileage",
-          label: "Mileage Reports",
-          icon: FileText,
+          label: "Mileage & Travel",
+          icon: Route,
           hidden: !getIsFeatureEnabled("reports"),
-        },
-      ],
-    },
-    {
-      title: "HR Transactions",
-      links: [
-        {
-          href: "/attendance",
-          label: "Workforce",
-          icon: Users,
-          hidden: !getIsFeatureEnabled("workforce"),
         },
         {
           href: "/reports/field-support",
-          label: "Field Support Reports",
-          icon: FileText,
-          hidden: !getIsFeatureEnabled("field-support") || !(isManager || isAdmin),
-        },
-        {
-          href: "/documents",
-          label: "Documents",
-          icon: FileText,
-          hidden: !getIsFeatureEnabled("documents"),
-        },
-      ],
-    },
-    {
-      title: "Administration",
-      links: [
-        {
-          href: "/admin/live-map",
-          label: "Live Field View",
-          icon: MapPin,
+          label: "Field Support Log",
+          icon: UserCheck,
           hidden:
-            !getIsFeatureEnabled("live-map") || !(isManager ?? isAdmin ?? false),
+            !getIsFeatureEnabled("field-support") || !(isManager || isAdmin),
         },
         {
           href: "/admin/reports",
-          label: "Intelligence Reports",
+          label: "Performance & BPS",
           icon: BarChart3,
           hidden:
             !getIsFeatureEnabled("reports") || !(isManager ?? isAdmin ?? false),
         },
         {
+          href: "/admin/live-map",
+          label: "Live Team Map",
+          icon: MapPin,
+          hidden:
+            !getIsFeatureEnabled("live-map") ||
+            !(isManager ?? isAdmin ?? false),
+        },
+      ],
+    },
+    {
+      title: "Admin & Account",
+      links: [
+        {
           href: "/admin/org-chart",
-          label: "Org Chart",
+          label: "Team Hierarchy",
           icon: Network,
           hidden:
-            !getIsFeatureEnabled("org-chart") || !(isManager ?? isAdmin ?? false),
-        },
-        {
-          href: "/admin/feature-access",
-          label: "Feature Access",
-          icon: ShieldCheck,
-          hidden: !isAdmin,
+            !getIsFeatureEnabled("org-chart") ||
+            !(isManager ?? isAdmin ?? false),
         },
         {
           href: "/admin/users",
-          label: "User Management",
+          label: "Employees & Signups",
           icon: Users,
           hidden: !isAdmin,
         },
         {
+          href: "/admin/feature-access",
+          label: "Role Permissions",
+          icon: ShieldCheck,
+          hidden: !isAdmin,
+        },
+        {
+          href: "/admin/manage",
+          label: "Branches & E-Codes",
+          icon: Building2,
+          hidden: !isAdmin,
+        },
+        {
           href: "/admin/exports",
-          label: "Bulk Exports",
+          label: "Export Data",
           icon: Download,
           hidden: !isAdmin,
         },
         {
           href: "/admin/imports",
-          label: "Bulk Imports",
+          label: "Import Products",
           icon: Upload,
-          hidden: !isAdmin,
-        },
-      ],
-    },
-    {
-      title: "Settings",
-      links: [
-        {
-          href: "/admin/manage",
-          label: "Manage Organization",
-          icon: Sliders,
           hidden: !isAdmin,
         },
         {
           href: "/admin/developer",
           label: "Developer Console",
-          icon: Sliders,
+          icon: Terminal,
           hidden: user?.role !== "Developer",
         },
         { href: "/profile", label: "My Profile", icon: User },
       ],
-    },  ];
+    },
+  ];
 
   return (
     <div

@@ -8,7 +8,6 @@ import {
   Calendar,
   Search,
   Plus,
-  Filter,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -44,7 +43,7 @@ export function CustomerList({ isManager = false }: CustomerListProps) {
 
   return (
     <div className="space-y-6">
-      {/* Search and Filters */}
+      {/* Search */}
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
         <div className="relative max-w-md flex-1">
           <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -54,12 +53,6 @@ export function CustomerList({ isManager = false }: CustomerListProps) {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm">
-            <Filter className="mr-2 h-4 w-4" />
-            Filters
-          </Button>
         </div>
       </div>
 

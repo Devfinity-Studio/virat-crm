@@ -45,10 +45,7 @@ export {
   inventoryTransactions,
   inventoryTransactionsRelations,
 } from "./inventoryTransactions";
-export { stockTransfers, stockTransfersRelations } from "./stockTransfers";
 export { rolePermissions } from "./rolePermissions";
-export { performanceSnapshots } from "./performance";
-export { salesArchive, replacementsArchive } from "./archive";
 export {
   customers,
   customersRelations,
