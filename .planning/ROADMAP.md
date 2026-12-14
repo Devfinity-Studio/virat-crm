@@ -167,3 +167,17 @@ Plans:
 
 - [x] 68-01-PLAN.md — Reverse Geocoding, 15-Min Neon Location Flush & IST Location Logs Query
 - [x] 68-02-PLAN.md — Live Map Pin Written Location, Right-Click Context Menu & Printable Location Logs
+
+### Phase 69: Deep Clutter Cleanup, Sidebar Reclassification, Dead Page, DB, Dependency and Env Audit
+
+**Goal:** Clear repository, UI, and database clutter across Virat CRM: audit and list all unused or duplicate pages and remove dead routes; strip unused/dead UI buttons; audit Neon Postgres tables and drop unreferenced/excess tables; reclassify sidebar navigation buttons into clear categories with accurate functional names; remove unused source/asset files and unused or duplicate npm dependencies; and audit all environment variables to present an explicit list of unused/extra env vars for user approval before removal.
+**Requirements**: CLN-PAGE-01, CLN-BTN-01, CLN-DB-01, CLN-NAV-01, CLN-FILE-01, CLN-DEP-01, CLN-ENV-01
+**Depends on:** Phase 68
+**Plans:** 4 plans
+
+Plans:
+
+- [ ] 69-01-PLAN.md — Remove Dead/Duplicate Pages, Clear Dead Buttons & Reclassify/Rename Sidebar
+- [ ] 69-02-PLAN.md — Prune Unused Files, Dead UI Components, Legacy Scripts & Unused/Duplicate Libraries
+- [ ] 69-03-PLAN.md — Replace Snapshot Fallbacks, Remove Dead Schema/Routers & Drop Excess Neon Tables
+- [ ] 69-04-PLAN.md — User-Approved Environment Variable Cleanup & Final Deploy Verification
