@@ -78,13 +78,17 @@ export default function AdvancesDashboard() {
   const {
     data: salesData,
     isLoading,
+    isFetching,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
     refetch,
   } = api.sales.getSales.useInfiniteQuery(
     { limit: 20, search: debouncedSearch || undefined, registerType: "Advance" },
-    { getNextPageParam: (lastPage) => lastPage.nextCursor },
+    {
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+      placeholderData: (previousData) => previousData,
+    },
   );
 
   const utils = api.useUtils();
@@ -222,7 +226,7 @@ export default function AdvancesDashboard() {
   return (
     <DashboardLayout>
       <FeatureGate featureKey="sales">
-        <PageWrapper isLoading={isLoading}>
+        <PageWrapper>
           <div className="flex flex-col space-y-8">
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div>
@@ -271,8 +275,17 @@ export default function AdvancesDashboard() {
                   placeholder="Search Invoice, Customer, Employee, Item..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="rounded-2xl pl-10 pr-9 border-slate-200 bg-white shadow-sm focus-visible:ring-primary"
+                  className="rounded-2xl pl-10 pr-12 border-slate-200 bg-white shadow-sm focus-visible:ring-primary"
                 />
+                {isFetching && !isLoading && (
+                  <Loader2
+                    aria-label="Searching"
+                    className={cn(
+                      "absolute top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-slate-400",
+                      search ? "right-9" : "right-3",
+                    )}
+                  />
+                )}
                 {search && (
                   <button
                     type="button"
