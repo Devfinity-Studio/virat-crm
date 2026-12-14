@@ -1,4 +1,4 @@
-import { api, HydrateClient } from "@/trpc/server";
+import { api } from "@/trpc/server";
 import { redirect } from "next/navigation";
 import { DashboardLayout } from "./_components/layout/DashboardLayout";
 import { DashboardView } from "./_components/dashboard/DashboardView";
@@ -23,11 +23,6 @@ export default async function Home() {
 
   if (!user) {
     redirect("/login");
-  }
-
-  void api.users.getMe.prefetch();
-  if (user.role) {
-    void api.permissions.getForRole.prefetch({ role: user.role });
   }
 
   const isManager =
@@ -83,10 +78,8 @@ export default async function Home() {
   ].filter((m) => !m.hide);
 
   return (
-    <HydrateClient>
-      <DashboardLayout>
-        <DashboardView user={user} metrics={metrics} isManager={isManager} />
-      </DashboardLayout>
-    </HydrateClient>
+    <DashboardLayout>
+      <DashboardView user={user} metrics={metrics} isManager={isManager} />
+    </DashboardLayout>
   );
 }

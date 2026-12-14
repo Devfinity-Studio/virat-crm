@@ -1,4 +1,5 @@
 import { sql, eq } from "drizzle-orm";
+import { extractExecuteRows } from "@/server/lib/db-utils";
 import { users, userManagers } from "@/server/db/schema";
 import { TRPCError } from "@trpc/server";
 
@@ -59,7 +60,7 @@ export async function resolveReportTargetUsers(
         )
         SELECT id FROM subordinates WHERE id = ${input.targetId};
       `;
-      const rows = (await db.execute(descendantsQuery)) as unknown as { id: string }[];
+      const rows = extractExecuteRows<{ id: string }>(await db.execute(descendantsQuery));
       if (rows.length === 0) {
         throw new TRPCError({
           code: "FORBIDDEN",
@@ -89,8 +90,8 @@ export async function resolveReportTargetUsers(
         )
         SELECT id FROM subordinates;
       `;
-      const rows = (await db.execute(descendantsQuery)) as unknown as { id: string }[];
-      return rows.map((r: any) => String(r.id));
+      const rows = extractExecuteRows<{ id: string }>(await db.execute(descendantsQuery));
+      return rows.map((r) => String(r.id));
     }
   }
 
@@ -134,8 +135,8 @@ export async function resolveReportTargetUsers(
       )
       SELECT id FROM subordinates;
     `;
-    const rows = (await db.execute(descendantsQuery)) as unknown as { id: string }[];
-    return rows.map((r: any) => String(r.id));
+    const rows = extractExecuteRows<{ id: string }>(await db.execute(descendantsQuery));
+    return rows.map((r) => String(r.id));
   }
 
   return [effectiveId];

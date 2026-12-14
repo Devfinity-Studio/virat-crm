@@ -6,7 +6,7 @@ import {
   publicProcedure,
 } from "@/server/api/trpc";
 import { TRPCError } from "@trpc/server";
-import { users, userManagers, signupRequests } from "@/server/db/schema";
+import { users, userManagers, signupRequests, userDocuments } from "@/server/db/schema";
 import { roles } from "@/server/db/schema/roles";
 import { branches } from "@/server/db/schema/branches";
 import { eq, or, sql, desc, like, and, ne, inArray } from "drizzle-orm";
@@ -266,8 +266,6 @@ export const usersRouter = createTRPCRouter({
         throw new TRPCError({ code: "FORBIDDEN", message: "Developer profiles cannot be managed here" });
       }
       
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      const { userDocuments } = require("@/server/db/schema/userDocuments");
       const docs = await ctx.db.select().from(userDocuments).where(eq(userDocuments.userId, user.id));
 
       return { ...user, documents: docs, activeSessions: [] };

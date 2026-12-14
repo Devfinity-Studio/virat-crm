@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -35,7 +35,11 @@ import { api } from "@/trpc/react";
 
 export function DesktopSidebar({ isMobile = false }: { isMobile?: boolean }) {
   const pathname = usePathname();
+  const [mounted, setMounted] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   const [expandedCategories, setExpandedCategories] = useState<
     Record<string, boolean>
   >({
@@ -55,11 +59,11 @@ export function DesktopSidebar({ isMobile = false }: { isMobile?: boolean }) {
       { enabled: !!user?.role, staleTime: 5 * 60_000 },
     );
 
-  const isAdmin = user?.permissions.isAdmin;
-  const isManager = user?.permissions.isManager;
+  const isAdmin = mounted ? user?.permissions.isAdmin : false;
+  const isManager = mounted ? user?.permissions.isManager : false;
 
   const getIsFeatureEnabled = (key: string) => {
-    if (userLoading || permissionsLoading) return true; // Default to showing while loading to avoid flicker?
+    if (!mounted || userLoading || permissionsLoading) return true; // Match SSR default until mounted & loaded
 
     // Developer role bypasses ALL feature locks
     if (user?.role === "Developer") return true;
@@ -215,7 +219,7 @@ export function DesktopSidebar({ isMobile = false }: { isMobile?: boolean }) {
           href: "/admin/developer",
           label: "Developer Console",
           icon: Terminal,
-          hidden: user?.role !== "Developer",
+          hidden: !mounted || user?.role !== "Developer",
         },
         { href: "/profile", label: "My Profile", icon: User },
       ],

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { api } from "@/trpc/react";
 import { ShieldAlert, Lock, Home } from "lucide-react";
 import Link from "next/link";
@@ -19,6 +20,11 @@ export function FeatureGate({
   fallback,
   className,
 }: FeatureGateProps) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   const { data: user, isLoading: userLoading } = api.users.getMe.useQuery(
     undefined,
     { staleTime: 5 * 60_000 },
@@ -29,15 +35,7 @@ export function FeatureGate({
       { enabled: !!user?.role, staleTime: 5 * 60_000 },
     );
 
-  const isLoading = userLoading || permissionsLoading;
-
-  // Admins and Developers bypass all gates
-  if (user?.role === "Admin" || user?.role === "Developer") return <>{children}</>;
-
-  const isGloballyDisabled =
-    user?.disabledFeaturesGlobal?.includes(featureKey) ?? false;
-  const permission = rolePermissions?.find((p) => p.featureKey === featureKey);
-  const isEnabled = !isGloballyDisabled && (permission ? permission.isEnabled : false);
+  const isLoading = !mounted || userLoading || permissionsLoading;
 
   if (isLoading) {
     return (
@@ -46,6 +44,14 @@ export function FeatureGate({
       </div>
     );
   }
+
+  // Admins and Developers bypass all gates
+  if (user?.role === "Admin" || user?.role === "Developer") return <>{children}</>;
+
+  const isGloballyDisabled =
+    user?.disabledFeaturesGlobal?.includes(featureKey) ?? false;
+  const permission = rolePermissions?.find((p) => p.featureKey === featureKey);
+  const isEnabled = !isGloballyDisabled && (permission ? permission.isEnabled : false);
 
   if (!isEnabled) {
     if (fallback) return <>{fallback}</>;

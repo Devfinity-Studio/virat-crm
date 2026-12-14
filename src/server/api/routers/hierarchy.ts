@@ -1,4 +1,5 @@
 import { createTRPCRouter, featureProtectedProcedure } from "@/server/api/trpc";
+import { extractExecuteRows } from "@/server/lib/db-utils";
 import { users, userManagers } from "@/server/db/schema/users";
 import { eq, inArray, sql } from "drizzle-orm";
 
@@ -66,10 +67,12 @@ export const hierarchyRouter = createTRPCRouter({
       SELECT DISTINCT * FROM subordinates;
     `;
 
-      const rows = await ctx.db.execute(descendantsQuery);
+      const rows = extractExecuteRows<Record<string, unknown>>(
+        await ctx.db.execute(descendantsQuery),
+      );
 
       // Map rows to camelCase to match drizzle schema
-      return rows.map((row: Record<string, unknown>) => ({
+      return rows.map((row) => ({
         id: String(row.id),
         firstName: String(row.first_name),
         lastName: String(row.last_name),

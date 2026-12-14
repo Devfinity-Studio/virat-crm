@@ -73,3 +73,4 @@ function createNodeDb() {
 }
 
 export const db = isWorkersRuntime ? createWorkersDb() : createNodeDb();
+export { extractExecuteRows } from "@/server/lib/db-utils";
