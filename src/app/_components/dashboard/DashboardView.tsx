@@ -23,7 +23,8 @@ import {
   Navigation,
   Clock,
   Radio,
-  Package
+  Package,
+  RefreshCcw
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -107,132 +108,140 @@ export function DashboardView({
     return user?.role === "Admin";
   };
 
-  const isAdmin = user?.role === "Admin";
+  const isAdmin = user?.role === "Admin" || user?.role === "Developer";
+  const canViewManagerTools = isManager || isAdmin;
   const isEmployee = user?.role === "Employee";
 
   const links = [
     {
-      href: "/sales",
-      label: "Sales Register",
-      icon: ShoppingBag,
-      hidden: !getIsFeatureEnabled("sales"),
-      iconBg: "bg-blue-600",
-    },
-    {
-      href: "/products",
-      label: "Products",
-      icon: Package,
-      hidden: !getIsFeatureEnabled("sales") && !getIsFeatureEnabled("inventory"),
-      iconBg: "bg-sky-600",
-    },
-    {
-      href: "/inventory",
-      label: "Inventory",
-      icon: FileText,
-      hidden: !getIsFeatureEnabled("inventory"),
-      iconBg: "bg-indigo-600",
-    },
-    {
       href: "/crm",
-      label: "Customer Master",
+      label: "Customers",
       icon: Contact,
       hidden: !getIsFeatureEnabled("crm"),
       iconBg: "bg-purple-600",
     },
     {
+      href: "/sales",
+      label: "Sales Invoices",
+      icon: ShoppingBag,
+      hidden: !getIsFeatureEnabled("sales"),
+      iconBg: "bg-blue-600",
+    },
+    {
+      href: "/advances",
+      label: "Advance Bookings",
+      icon: Wallet,
+      hidden: !getIsFeatureEnabled("sales"),
+      iconBg: "bg-amber-600",
+    },
+    {
+      href: "/replacements",
+      label: "Replacements",
+      icon: RefreshCcw,
+      hidden: !getIsFeatureEnabled("sales"),
+      iconBg: "bg-rose-600",
+    },
+    {
+      href: "/inventory",
+      label: "Branch Stock",
+      icon: Package,
+      hidden: !getIsFeatureEnabled("inventory"),
+      iconBg: "bg-indigo-600",
+    },
+    {
+      href: "/products",
+      label: "Products & BOM",
+      icon: Package,
+      hidden: !getIsFeatureEnabled("sales") && !getIsFeatureEnabled("inventory"),
+      iconBg: "bg-sky-600",
+    },
+    {
       href: "/reports",
-      label: "Daily Reports",
+      label: "Daily Activity Log",
       icon: FileText,
       hidden: !getIsFeatureEnabled("reports"),
       iconBg: "bg-emerald-600",
     },
     {
       href: "/reports/mileage",
-      label: "Mileage",
+      label: "Mileage & Travel",
       icon: MapPin,
       hidden: !getIsFeatureEnabled("reports"),
       iconBg: "bg-teal-600",
     },
     {
-      href: "/reports/advance-register",
-      label: "Advance",
-      icon: Wallet,
-      hidden: !getIsFeatureEnabled("reports"),
-      iconBg: "bg-amber-600",
-    },
-    {
-      href: "/reports/replacement-register",
-      label: "Replacements",
-      icon: FileText,
-      hidden: !getIsFeatureEnabled("reports"),
-      iconBg: "bg-rose-600",
-    },
-    {
-      href: "/attendance",
-      label: "Workforce",
+      href: "/reports/field-support",
+      label: "Field Support Log",
       icon: Users,
-      hidden: !getIsFeatureEnabled("attendance"),
+      hidden: !getIsFeatureEnabled("field-support") || !canViewManagerTools,
       iconBg: "bg-cyan-600",
     },
     {
       href: "/admin/live-map",
-      label: "Live Map",
+      label: "Live Team Map",
       icon: MapPin,
-      hidden: !getIsFeatureEnabled("live-map") && !isAdmin,
+      hidden: !getIsFeatureEnabled("live-map") || !canViewManagerTools,
       iconBg: "bg-blue-600",
     },
     {
       href: "/admin/reports",
-      label: "Analytics",
+      label: "Performance & BPS",
       icon: BarChart3,
-      hidden: !getIsFeatureEnabled("admin-reports") && !isAdmin,
+      hidden: !getIsFeatureEnabled("reports") || !canViewManagerTools,
       iconBg: "bg-slate-700",
     },
     {
       href: "/admin/org-chart",
-      label: "Org Chart",
+      label: "Team Hierarchy",
       icon: Network,
-      hidden: !getIsFeatureEnabled("org-chart") && !isAdmin,
+      hidden: !getIsFeatureEnabled("org-chart") || !canViewManagerTools,
       iconBg: "bg-slate-700",
     },
     {
       href: "/admin/feature-access",
-      label: "Access Control",
+      label: "Role Permissions",
       icon: ShieldCheck,
       hidden: !isAdmin,
       iconBg: "bg-red-600",
     },
     {
       href: "/admin/users",
-      label: "Users",
+      label: "Employees & Signups",
       icon: Users,
       hidden: !isAdmin,
       iconBg: "bg-slate-700",
     },
     {
+      href: "/admin/manage",
+      label: "Branches & E-Codes",
+      icon: Sliders,
+      hidden: !isAdmin,
+      iconBg: "bg-slate-700",
+    },
+    {
       href: "/admin/exports",
-      label: "Exports",
+      label: "Export Data",
       icon: Download,
       hidden: !isAdmin,
       iconBg: "bg-slate-700",
     },
     {
       href: "/admin/imports",
-      label: "Imports",
+      label: "Import Products",
       icon: Upload,
       hidden: !isAdmin,
       iconBg: "bg-slate-700",
     },
     {
       href: "/admin/developer",
-      label: "Dev Console",
+      label: "Developer Console",
       icon: Sliders,
       hidden: user?.role !== "Developer",
       iconBg: "bg-zinc-800",
     },
-    { 
-      href: "/profile", 
-      label: "My Profile", 
+    {
+      href: "/profile",
+      label: "My Profile",
       icon: User,
       hidden: false,
       iconBg: "bg-pink-600",

@@ -2,6 +2,7 @@
 
 import { api } from "@/trpc/react";
 import { DashboardLayout } from "@/app/_components/layout/DashboardLayout";
+import { FeatureGate } from "@/app/_components/auth/FeatureGate";
 import {
   ShieldCheck,
   Lock,
@@ -142,7 +143,8 @@ export default function FeatureAccessPage() {
 
   return (
     <DashboardLayout>
-      <div className="flex flex-col space-y-8">
+      <FeatureGate featureKey="admin">
+        <div className="flex flex-col space-y-8">
         {/* Header */}
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
           <div>
@@ -281,6 +283,7 @@ export default function FeatureAccessPage() {
           </div>
         </div>
       </div>
+      </FeatureGate>
     </DashboardLayout>
   );
 }

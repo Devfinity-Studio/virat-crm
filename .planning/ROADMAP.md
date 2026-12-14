@@ -177,7 +177,7 @@ Plans:
 
 Plans:
 
-- [ ] 69-01-PLAN.md — Remove Dead/Duplicate Pages, Clear Dead Buttons & Reclassify/Rename Sidebar
-- [ ] 69-02-PLAN.md — Prune Unused Files, Dead UI Components, Legacy Scripts & Unused/Duplicate Libraries
-- [ ] 69-03-PLAN.md — Replace Snapshot Fallbacks, Remove Dead Schema/Routers & Drop Excess Neon Tables
+- [x] 69-01-PLAN.md — Remove Dead/Duplicate Pages, Clear Dead Buttons & Reclassify/Rename Sidebar
+- [x] 69-02-PLAN.md — Prune Unused Files, Dead UI Components, Legacy Scripts & Unused/Duplicate Libraries
+- [x] 69-03-PLAN.md — Replace Snapshot Fallbacks, Remove Dead Schema/Routers & Drop Excess Neon Tables
 - [ ] 69-04-PLAN.md — User-Approved Environment Variable Cleanup & Final Deploy Verification

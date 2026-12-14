@@ -12,7 +12,6 @@ import { leavesRouter } from "./routers/leaves";
 import { reportsRouter } from "./routers/reports";
 import { permissionsRouter } from "./routers/permissions";
 import { inventoryRouter } from "./routers/inventory";
-import { maintenanceRouter } from "./routers/maintenance";
 import { crmRouter } from "./routers/crm";
 import { dailyReportsRouter } from "./routers/dailyReports";
 import { authRouter } from "./routers/auth";
@@ -40,7 +39,6 @@ export const appRouter = createTRPCRouter({
   reports: reportsRouter,
   permissions: permissionsRouter,
   inventory: inventoryRouter,
-  maintenance: maintenanceRouter,
   crm: crmRouter,
   dailyReports: dailyReportsRouter,
   auth: authRouter,

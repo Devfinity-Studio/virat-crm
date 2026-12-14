@@ -2,6 +2,8 @@
 
 import { Download, Package, Users, IndianRupee, Loader2 } from "lucide-react";
 import { useState } from "react";
+import { DashboardLayout } from "@/app/_components/layout/DashboardLayout";
+import { FeatureGate } from "@/app/_components/auth/FeatureGate";
 
 export default function ExportsPage() {
   const [isExporting, setIsExporting] = useState<string | null>(null);
@@ -82,7 +84,9 @@ export default function ExportsPage() {
   ];
 
   return (
-    <div className="flex h-full flex-col bg-slate-50">
+    <DashboardLayout>
+      <FeatureGate featureKey="admin">
+        <div className="flex h-full flex-col bg-slate-50">
       <header className="border-b border-slate-200 bg-white px-6 py-8">
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">
           Bulk Exports
@@ -154,6 +158,8 @@ export default function ExportsPage() {
           </div>
         </div>
       </main>
-    </div>
+        </div>
+      </FeatureGate>
+    </DashboardLayout>
   );
 }

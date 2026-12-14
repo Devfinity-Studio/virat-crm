@@ -35,9 +35,8 @@ describe("Phase 61: DB Query Optimization & Zero-Neon Live Map Contracts", () =>
     expect(leaves).not.toMatch(/FROM\s+"virat-crm_user"\s+WHERE\s+manager_id/i);
   });
 
-  it("eliminates N+1 loops in crm.ts and maintenance.ts and consolidates notification polling", () => {
+  it("eliminates N+1 loops in crm.ts and consolidates notification polling", () => {
     const crm = readRepoFile("src/server/api/routers/crm.ts");
-    const maintenance = readRepoFile("src/server/api/routers/maintenance.ts");
     const bell = readRepoFile(
       "src/app/_components/notifications/NotificationBell.tsx",
     );
@@ -49,7 +48,6 @@ describe("Phase 61: DB Query Optimization & Zero-Neon Live Map Contracts", () =>
     expect(crm).toContain("groupBy(sales.customerId)");
     expect(crm).not.toContain("results.map(async (customer)");
 
-    expect(maintenance).not.toContain("for (const id of ids)");
     expect(bell).toContain("getUnreadCount");
     expect(layout).toContain("getUnreadSummary");
 
