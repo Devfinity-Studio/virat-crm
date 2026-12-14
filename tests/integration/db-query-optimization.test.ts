@@ -48,7 +48,7 @@ describe("Phase 61: DB Query Optimization & Zero-Neon Live Map Contracts", () =>
     expect(crm).toContain("groupBy(sales.customerId)");
     expect(crm).not.toContain("results.map(async (customer)");
 
-    expect(bell).toContain("getUnreadCount");
+    expect(bell).toContain("getUnreadSummary");
     expect(layout).toContain("getUnreadSummary");
 
     expect(monitoring).not.toContain("lastActiveAt");

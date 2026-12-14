@@ -20,7 +20,7 @@ export default function CRMPage() {
   return (
     <DashboardLayout>
       <FeatureGate featureKey="crm">
-        <div className="mx-auto max-w-7xl space-y-8 p-8">
+        <div className="mx-auto max-w-7xl space-y-6">
           {/* Header */}
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
             <div>

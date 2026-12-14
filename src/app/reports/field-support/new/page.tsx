@@ -7,11 +7,28 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { FileText, Save, Loader2, ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { toast } from "sonner";
 
 export default function NewFieldSupportReportPage() {
   const router = useRouter();
-  const { data: branches = [] } = api.inventory.getBranches.useQuery();
+  const { data: branches = [] } = api.inventory.getBranches.useQuery(undefined, {
+    staleTime: 5 * 60_000,
+  });
 
   const [branchId, setBranchId] = useState("");
   const [month, setMonth] = useState("");
@@ -134,101 +151,100 @@ export default function NewFieldSupportReportPage() {
                 <label className="text-sm font-bold text-gray-700">
                   Branch
                 </label>
-                <select
-                  value={branchId}
-                  onChange={(e) => setBranchId(e.target.value)}
-                  className="rounded-xl border-gray-200 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
-                  required
-                >
-                  <option value="">Select Branch</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
+                <Select value={branchId || undefined} onValueChange={setBranchId}>
+                  <SelectTrigger className="rounded-xl border-gray-200 bg-white shadow-sm">
+                    <SelectValue placeholder="Select Branch" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {branches.map((b) => (
+                      <SelectItem key={b.id} value={String(b.id)}>
+                        {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           </div>
 
           <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm overflow-x-auto">
-            <table className="w-full text-left text-sm text-gray-600">
-              <thead className="bg-gray-50 uppercase text-gray-500 text-xs">
-                <tr>
-                  <th className="px-2 py-3 border">SL</th>
-                  <th className="px-2 py-3 border">SR/GL NAME</th>
-                  <th className="px-2 py-3 border">ORDER NO.</th>
-                  <th className="px-2 py-3 border">CUSTOMER NAME</th>
-                  <th className="px-2 py-3 border">PRODUCT</th>
-                  <th className="px-2 py-3 border">UNIT</th>
-                  <th className="px-2 py-3 border">ADVANCE AMOUNT</th>
-                  <th className="px-2 py-3 border">A/D/C</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table>
+              <TableHeader className="bg-gray-50">
+                <TableRow>
+                  <TableHead className="border px-2 py-3 text-xs uppercase">SL</TableHead>
+                  <TableHead className="border px-2 py-3 text-xs uppercase">SR/GL NAME</TableHead>
+                  <TableHead className="border px-2 py-3 text-xs uppercase">ORDER NO.</TableHead>
+                  <TableHead className="border px-2 py-3 text-xs uppercase">CUSTOMER NAME</TableHead>
+                  <TableHead className="border px-2 py-3 text-xs uppercase">PRODUCT</TableHead>
+                  <TableHead className="border px-2 py-3 text-xs uppercase">UNIT</TableHead>
+                  <TableHead className="border px-2 py-3 text-xs uppercase">ADVANCE AMOUNT</TableHead>
+                  <TableHead className="border px-2 py-3 text-xs uppercase">A/D/C</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {items.map((item, idx) => (
-                  <tr key={idx}>
-                    <td className="px-2 py-1 border text-center font-bold">{item.id}</td>
-                    <td className="p-0 border">
+                  <TableRow key={idx}>
+                    <TableCell className="border px-2 py-1 text-center font-bold tabular-nums">{item.id}</TableCell>
+                    <TableCell className="border p-0">
                       <input
                         type="text"
                         value={item.srName}
                         onChange={(e) => updateItem(idx, "srName", e.target.value)}
                         className="w-full border-0 px-2 py-2 text-sm focus:ring-1 focus:ring-inset focus:ring-indigo-600"
                       />
-                    </td>
-                    <td className="p-0 border">
+                    </TableCell>
+                    <TableCell className="border p-0">
                       <input
                         type="text"
                         value={item.orderNo}
                         onChange={(e) => updateItem(idx, "orderNo", e.target.value)}
                         className="w-full border-0 px-2 py-2 text-sm focus:ring-1 focus:ring-inset focus:ring-indigo-600"
                       />
-                    </td>
-                    <td className="p-0 border">
+                    </TableCell>
+                    <TableCell className="border p-0">
                       <input
                         type="text"
                         value={item.customerName}
                         onChange={(e) => updateItem(idx, "customerName", e.target.value)}
                         className="w-full border-0 px-2 py-2 text-sm focus:ring-1 focus:ring-inset focus:ring-indigo-600"
                       />
-                    </td>
-                    <td className="p-0 border">
+                    </TableCell>
+                    <TableCell className="border p-0">
                       <input
                         type="text"
                         value={item.product}
                         onChange={(e) => updateItem(idx, "product", e.target.value)}
                         className="w-full border-0 px-2 py-2 text-sm focus:ring-1 focus:ring-inset focus:ring-indigo-600"
                       />
-                    </td>
-                    <td className="p-0 border">
+                    </TableCell>
+                    <TableCell className="border p-0">
                       <input
                         type="text"
                         value={item.unit}
                         onChange={(e) => updateItem(idx, "unit", e.target.value)}
                         className="w-full border-0 px-2 py-2 text-sm focus:ring-1 focus:ring-inset focus:ring-indigo-600"
                       />
-                    </td>
-                    <td className="p-0 border">
+                    </TableCell>
+                    <TableCell className="border p-0">
                       <input
                         type="text"
                         value={item.advanceAmount}
                         onChange={(e) => updateItem(idx, "advanceAmount", e.target.value)}
                         className="w-full border-0 px-2 py-2 text-sm focus:ring-1 focus:ring-inset focus:ring-indigo-600"
                       />
-                    </td>
-                    <td className="p-0 border">
+                    </TableCell>
+                    <TableCell className="border p-0">
                       <input
                         type="text"
                         value={item.adc}
                         onChange={(e) => updateItem(idx, "adc", e.target.value)}
                         className="w-full border-0 px-2 py-2 text-sm focus:ring-1 focus:ring-inset focus:ring-indigo-600"
                       />
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
 
           <div className="rounded-3xl border border-gray-100 bg-white p-6 shadow-sm">

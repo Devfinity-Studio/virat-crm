@@ -139,7 +139,10 @@ vi.mock("@/server/db", () => {
   const mockTx = {
     insert: () => ({
       values: (rows: unknown) => {
-        if (Array.isArray(rows)) {
+        if (
+          Array.isArray(rows) &&
+          rows.some((r) => r && typeof r === "object" && "latitude" in r)
+        ) {
           insertedRows.push(...(rows as Array<Record<string, unknown>>));
         }
         return {

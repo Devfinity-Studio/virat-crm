@@ -14,6 +14,7 @@ import {
   getRedisClient,
   userLocationKey,
 } from "@/lib/redis";
+import { invalidateUserContextCache } from "@/server/lib/config-cache";
 
 const MAX_FAILED_ATTEMPTS = 3;
 const LOCKOUT_DURATION_MS = 60 * 60 * 1000; // 1 hour lockout
@@ -253,6 +254,8 @@ export async function POST(request: Request) {
       })
       .where(eq(users.id, user.id));
 
+    await invalidateUserContextCache(user.id);
+
     // Also record failed attempt against IP
     const ipResult = await recordFailedIpAttempt(ipAddress);
 
@@ -320,6 +323,7 @@ export async function POST(request: Request) {
         lockoutReason: null,
       })
       .where(eq(users.id, user.id));
+    await invalidateUserContextCache(user.id);
   }
 
   await clearIpAttempts(ipAddress);
@@ -338,6 +342,7 @@ export async function POST(request: Request) {
 
     // Update the Admin's branchId to the selected branch so that their operations are locked to this branch
     await db.update(users).set({ branchId }).where(eq(users.id, user.id));
+    await invalidateUserContextCache(user.id);
   }
 
   // Unlock employee tracking in database upon successful authentication

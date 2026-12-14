@@ -25,14 +25,19 @@ export function BottomNav() {
 
 function BottomNavContent({ pathname }: { pathname: string }) {
   const { data: user } = api.users.getMe.useQuery(undefined, {
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
   });
 
   const { data: unreadAlerts } = api.location.getAdminAlerts.useQuery(
     { limit: 20 },
     {
       enabled: user?.role === "Admin" || user?.role === "Developer",
-      refetchInterval: 60_000,
+      staleTime: 60_000,
+      refetchInterval: () =>
+        typeof document !== "undefined" &&
+        document.visibilityState === "visible"
+          ? 120_000
+          : false,
     },
   );
 

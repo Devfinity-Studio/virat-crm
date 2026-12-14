@@ -41,6 +41,16 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { RoutePageSkeleton, TableSkeleton } from "@/components/ui/app-skeletons";
 import { toast } from "sonner";
 
 const AVAILABLE_FEATURES = [
@@ -96,13 +106,15 @@ export default function DeveloperPage() {
     onError: (e) => toast.error(e.message),
   });
 
+  const [autoRefresh, setAutoRefresh] = useState(false);
+
   const {
     data: blockedEntities,
     isLoading: isBlockedEntitiesLoading,
     refetch: refetchBlockedEntities,
   } = api.developer.getBlockedEntities.useQuery(undefined, {
     enabled: user?.role === "Developer",
-    refetchInterval: 10000,
+    refetchInterval: autoRefresh ? 15000 : false,
   });
 
   const unblockIpMutation = api.developer.unblockIp.useMutation({
@@ -154,7 +166,7 @@ export default function DeveloperPage() {
     },
     {
       enabled: user?.role === "Developer",
-      refetchInterval: 15000,
+      refetchInterval: autoRefresh ? 15000 : false,
     },
   );
 
@@ -173,13 +185,17 @@ export default function DeveloperPage() {
   const [minVersionNameInput, setMinVersionNameInput] = useState<string>("");
   const [latestVersionNameInput, setLatestVersionNameInput] =
     useState<string>("");
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
 
   if (isUserLoading) {
     return (
       <DashboardLayout>
-        <div className="flex min-h-[60vh] items-center justify-center">
-          <RefreshCw className="h-8 w-8 animate-spin text-slate-400" />
-        </div>
+        <RoutePageSkeleton />
       </DashboardLayout>
     );
   }
@@ -287,23 +303,28 @@ export default function DeveloperPage() {
   };
 
   const handleDeleteUser = (id: string, name: string) => {
-    if (
-      confirm(
-        `CRITICAL WARNING: You are about to PERMANENTLY DELETE the user "${name}" from the database. This action completely bypasses standard deactivation safety controls and cannot be undone. Do you proceed?`,
-      )
-    ) {
-      deleteAccountMutation.mutate({ userId: id });
-    }
+    setConfirmState({
+      title: `Permanently delete ${name}?`,
+      description:
+        "This bypasses standard deactivation safety controls and permanently erases this user record. This action cannot be undone.",
+      confirmLabel: "Purge Account",
+      onConfirm: () => deleteAccountMutation.mutate({ userId: id }),
+    });
   };
 
   const handleClearLogs = (olderThanDays: number) => {
-    const msg =
-      olderThanDays === 0
-        ? "CRITICAL: You are about to permanently purge ALL system audit logs. This cannot be undone. Continue?"
-        : `Are you sure you want to purge audit logs older than ${olderThanDays} days?`;
-    if (confirm(msg)) {
-      clearAuditLogsMutation.mutate({ olderThanDays });
-    }
+    setConfirmState({
+      title:
+        olderThanDays === 0
+          ? "Purge ALL system audit logs?"
+          : `Purge audit logs older than ${olderThanDays} days?`,
+      description:
+        olderThanDays === 0
+          ? "CRITICAL: This permanently deletes every audit log entry and cannot be undone."
+          : `Logs older than ${olderThanDays} days will be permanently deleted.`,
+      confirmLabel: "Purge Logs",
+      onConfirm: () => clearAuditLogsMutation.mutate({ olderThanDays }),
+    });
   };
 
   // Log counts
@@ -633,6 +654,14 @@ export default function DeveloperPage() {
                 </CardDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600">
+                  <Switch
+                    checked={autoRefresh}
+                    onCheckedChange={setAutoRefresh}
+                    aria-label="Toggle live auto-refresh"
+                  />
+                  Auto-Refresh
+                </label>
                 <Button
                   variant="outline"
                   size="sm"
@@ -765,9 +794,7 @@ export default function DeveloperPage() {
 
             {/* Logs Table / List */}
             {isLogsLoading ? (
-              <div className="flex justify-center p-12">
-                <RefreshCw className="h-8 w-8 animate-spin text-slate-400" />
-              </div>
+              <TableSkeleton rows={6} cols={6} />
             ) : !auditLogs || auditLogs.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 p-12 text-center">
                 <FileText className="h-10 w-10 text-slate-300" />
@@ -1160,8 +1187,8 @@ export default function DeveloperPage() {
           </CardHeader>
           <CardContent className="p-0">
             {isUsersLoading ? (
-              <div className="flex justify-center p-12">
-                <RefreshCw className="h-8 w-8 animate-spin text-slate-400" />
+              <div className="p-4">
+                <TableSkeleton rows={5} cols={6} />
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1290,6 +1317,24 @@ export default function DeveloperPage() {
           </CardContent>
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={confirmState !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmState(null);
+        }}
+        title={confirmState?.title ?? "Confirm action"}
+        description={confirmState?.description ?? ""}
+        confirmLabel={confirmState?.confirmLabel ?? "Confirm"}
+        destructive
+        isLoading={
+          deleteAccountMutation.isPending || clearAuditLogsMutation.isPending
+        }
+        onConfirm={() => {
+          confirmState?.onConfirm();
+          setConfirmState(null);
+        }}
+      />
     </DashboardLayout>
   );
 }

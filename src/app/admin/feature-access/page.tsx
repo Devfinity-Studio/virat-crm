@@ -21,6 +21,18 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
+import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { TableSkeleton } from "@/components/ui/app-skeletons";
 
 const FEATURES = [
   {
@@ -106,10 +118,13 @@ const FEATURES = [
 export default function FeatureAccessPage() {
   const [isUpdating, setIsUpdating] = useState<string | null>(null);
 
-  const { data: rolesData, isLoading: rolesLoading } = api.roles.getAll.useQuery();
+  const { data: rolesData, isLoading: rolesLoading } = api.roles.getAll.useQuery(
+    undefined,
+    { staleTime: 5 * 60_000 },
+  );
   const roles = rolesData?.map(r => r.name) || ["Admin", "Manager", "Employee"];
 
-  const { data: permissions, refetch } = api.permissions.getAll.useQuery();
+  const { data: permissions, isLoading: permissionsLoading, refetch } = api.permissions.getAll.useQuery();
   const toggleMutation = api.permissions.toggle.useMutation({
     onSuccess: () => {
       void refetch();
@@ -156,131 +171,110 @@ export default function FeatureAccessPage() {
               Enable or disable core modules for specific user roles.
             </p>
           </div>
-          <button
+          <Button
+            variant="outline"
             onClick={() => {
               void refetch();
             }}
-            className="flex w-fit items-center space-x-2 rounded-xl bg-gray-100 px-4 py-2 text-sm font-bold text-gray-600 transition-all hover:bg-gray-200"
+            className="w-fit rounded-xl"
           >
-            <RefreshCcw className="h-4 w-4" />
-            <span>Refresh State</span>
-          </button>
+            <RefreshCcw className="mr-2 h-4 w-4" />
+            Refresh State
+          </Button>
         </div>
 
         {/* Matrix Table */}
-        <div className="overflow-hidden rounded-3xl border border-gray-100 bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="border-b border-gray-100 bg-gray-50/80">
-                  <th className="w-1/3 px-8 py-6 text-sm font-bold text-gray-900">
-                    Feature Module
-                  </th>
-                  {roles.map((role) => (
-                    <th
-                      key={role}
-                      className="px-6 py-6 text-center text-sm font-bold text-gray-900"
-                    >
-                      {role}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {FEATURES.map((feature) => (
-                  <tr
-                    key={feature.key}
-                    className="transition-colors hover:bg-gray-50/30"
-                  >
-                    <td className="px-8 py-6">
-                      <div className="flex items-start space-x-4">
-                        <div className="rounded-xl bg-blue-50 p-2.5 text-blue-600">
-                          <feature.icon className="h-5 w-5" />
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
+          {rolesLoading || permissionsLoading ? (
+            <div className="p-4">
+              <TableSkeleton rows={6} cols={4} />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader className="bg-slate-50/80">
+                  <TableRow>
+                    <TableHead className="w-1/3 px-6 py-4 text-sm font-bold text-slate-900">
+                      Feature Module
+                    </TableHead>
+                    {roles.map((role) => (
+                      <TableHead
+                        key={role}
+                        className="px-6 py-4 text-center text-sm font-bold text-slate-900"
+                      >
+                        {role}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {FEATURES.map((feature) => (
+                    <TableRow key={feature.key} className="hover:bg-slate-50/40">
+                      <TableCell className="px-6 py-4">
+                        <div className="flex items-start space-x-3">
+                          <div className="rounded-xl bg-blue-50 p-2 text-[#2563EB]">
+                            <feature.icon className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <p className="font-bold text-slate-900">
+                              {feature.label}
+                            </p>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              {feature.description}
+                            </p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="font-bold text-gray-900">
-                            {feature.label}
-                          </p>
-                          <p className="mt-1 text-xs text-gray-500">
-                            {feature.description}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    {roles.map((role) => {
-                      const isEnabled = getPermission(role, feature.key);
-                      const id = `${role}-${feature.key}`;
-                      const updating = isUpdating === id;
+                      </TableCell>
+                      {roles.map((role) => {
+                        const isEnabled = getPermission(role, feature.key);
+                        const id = `${role}-${feature.key}`;
+                        const updating = isUpdating === id;
 
-                      return (
-                        <td key={role} className="px-6 py-4 text-center">
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={isEnabled}
-                            onClick={() =>
-                              handleToggle(role, feature.key, isEnabled)
-                            }
-                            disabled={
-                              updating ||
-                              (role === "Admin" && (feature.key === "dashboard" || feature.key === "admin"))
-                            }
-                            className={cn(
-                              "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2",
-                              isEnabled
-                                ? "bg-emerald-600 shadow-xs"
-                                : "bg-slate-200",
-                              updating && "cursor-wait opacity-60",
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                "inline-flex h-5 w-5 items-center justify-center rounded-full bg-white shadow-sm ring-0 transition-transform duration-200",
-                                isEnabled ? "translate-x-5.5" : "translate-x-0.5",
-                              )}
-                            >
-                              {updating ? (
-                                <RefreshCcw className="h-2.5 w-2.5 animate-spin text-slate-400" />
-                              ) : isEnabled ? (
-                                <Unlock className="h-2.5 w-2.5 text-emerald-600" />
-                              ) : (
-                                <Lock className="h-2.5 w-2.5 text-slate-400" />
-                              )}
-                            </span>
-                          </button>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        return (
+                          <TableCell key={role} className="px-6 py-4 text-center">
+                            <div className="flex justify-center">
+                              <Switch
+                                checked={isEnabled}
+                                onCheckedChange={() =>
+                                  handleToggle(role, feature.key, isEnabled)
+                                }
+                                disabled={
+                                  updating ||
+                                  (role === "Admin" && (feature.key === "dashboard" || feature.key === "admin"))
+                                }
+                                aria-label={`Toggle ${feature.label} for ${role}`}
+                              />
+                            </div>
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </div>
 
         {/* Legend / Info */}
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div className="flex items-start space-x-4 rounded-2xl border border-amber-100 bg-amber-50 p-6">
-            <Lock className="mt-1 h-6 w-6 text-amber-600" />
-            <div>
-              <h4 className="font-bold text-amber-900">Security Warning</h4>
-              <p className="mt-1 text-sm text-amber-700">
-                Disabling a feature will hide it from the sidebar and block its
-                core API routes for that specific role. Be careful when
-                modifying Admin permissions.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-start space-x-4 rounded-2xl border border-blue-100 bg-blue-50 p-6">
-            <RefreshCcw className="mt-1 h-6 w-6 text-blue-600" />
-            <div>
-              <h4 className="font-bold text-blue-900">Instant Activation</h4>
-              <p className="mt-1 text-sm text-blue-700">
-                Changes take effect immediately. Users may need to refresh their
-                browser to see the updated navigation menu.
-              </p>
-            </div>
-          </div>
+          <Alert className="rounded-2xl border-amber-200 bg-amber-50 p-5 text-amber-900">
+            <Lock className="h-5 w-5 text-amber-600" />
+            <AlertTitle className="font-bold text-amber-900">Security Warning</AlertTitle>
+            <AlertDescription className="text-sm text-amber-700">
+              Disabling a feature will hide it from the sidebar and block its
+              core API routes for that specific role. Be careful when
+              modifying Admin permissions.
+            </AlertDescription>
+          </Alert>
+          <Alert className="rounded-2xl border-blue-200 bg-blue-50 p-5 text-blue-900">
+            <RefreshCcw className="h-5 w-5 text-[#2563EB]" />
+            <AlertTitle className="font-bold text-blue-900">Instant Activation</AlertTitle>
+            <AlertDescription className="text-sm text-blue-700">
+              Changes take effect immediately. Users may need to refresh their
+              browser to see the updated navigation menu.
+            </AlertDescription>
+          </Alert>
         </div>
       </div>
       </FeatureGate>

@@ -20,15 +20,18 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { locationEngine } from "@/lib/location-engine";
 import { unlockSession } from "@/lib/offline-location-queue";
+import { DetailSkeleton } from "@/components/ui/app-skeletons";
 
 export default function ProfilePage() {
-  const { data: user, isLoading } = api.users.getMe.useQuery();
+  const { data: user, isLoading } = api.users.getMe.useQuery(undefined, {
+    staleTime: 5 * 60_000,
+  });
 
   if (isLoading) {
     return (
       <DashboardLayout>
-        <div className="flex h-[60vh] items-center justify-center">
-          <Loader2 className="text-primary h-8 w-8 animate-spin" />
+        <div className="mx-auto max-w-2xl">
+          <DetailSkeleton />
         </div>
       </DashboardLayout>
     );

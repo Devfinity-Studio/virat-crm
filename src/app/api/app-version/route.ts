@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/server/db";
-import { systemSettings } from "@/server/db/schema/systemSettings";
-import { eq } from "drizzle-orm";
+import { getCachedSystemSettings } from "@/server/lib/config-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -19,19 +18,14 @@ export async function GET() {
   let latestVersionName = process.env.LATEST_APP_VERSION_NAME ?? "1.1.1";
 
   try {
-    const settings = await db.query.systemSettings.findFirst({
-      where: eq(systemSettings.id, "global"),
-    });
-
-    if (settings) {
-      forceUpdate = settings.forceUpdateEnabled;
-      minVersionCode = settings.minAppVersionCode;
-      latestVersionCode = settings.latestAppVersionCode;
-      minVersionName = settings.minAppVersionName;
-      latestVersionName = settings.latestAppVersionName;
-    }
+    const settings = await getCachedSystemSettings(db);
+    forceUpdate = settings.forceUpdateEnabled;
+    minVersionCode = settings.minAppVersionCode;
+    latestVersionCode = settings.latestAppVersionCode;
+    minVersionName = settings.minAppVersionName;
+    latestVersionName = settings.latestAppVersionName;
   } catch (err) {
-    console.warn("Failed to load version settings from db, using defaults:", err);
+    console.warn("Failed to load version settings from cache/db, using defaults:", err);
   }
 
   const playStoreUrl =

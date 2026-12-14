@@ -2,6 +2,7 @@
 
 import { Download, Package, Users, IndianRupee, Loader2 } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { DashboardLayout } from "@/app/_components/layout/DashboardLayout";
 import { FeatureGate } from "@/app/_components/auth/FeatureGate";
 
@@ -47,7 +48,7 @@ export default function ExportsPage() {
       window.URL.revokeObjectURL(url);
     } catch (error) {
       console.error(`Failed to export ${type}:`, error);
-      alert(`Failed to generate ${type} export. Please try again.`);
+      toast.error(`Failed to generate ${type} export. Please try again.`);
     } finally {
       setIsExporting(null);
     }
@@ -86,18 +87,17 @@ export default function ExportsPage() {
   return (
     <DashboardLayout>
       <FeatureGate featureKey="admin">
-        <div className="flex h-full flex-col bg-slate-50">
-      <header className="border-b border-slate-200 bg-white px-6 py-8">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Bulk Exports
-        </h1>
-        <p className="mt-1 text-slate-500">
-          Generate high-performance Excel reports for business intelligence.
-        </p>
-      </header>
+        <div className="mx-auto flex max-w-6xl flex-col space-y-6">
+          <div className="rounded-2xl border border-slate-200 bg-white px-6 py-6 shadow-2xs">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              Bulk Exports
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              Generate high-performance Excel reports for business intelligence.
+            </p>
+          </div>
 
-      <main className="max-w-5xl flex-1 p-6 md:p-8">
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {exportCards.map((card) => (
             <div
               key={card.id}
@@ -157,7 +157,6 @@ export default function ExportsPage() {
             </div>
           </div>
         </div>
-      </main>
         </div>
       </FeatureGate>
     </DashboardLayout>

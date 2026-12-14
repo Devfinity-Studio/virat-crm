@@ -113,26 +113,35 @@
 
   /* Global Typography Rules */
   body {
-    font-family: var(--font-roboto), ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   }
   h1, h2, h3, h4, h5, h6, .brand-title {
-    font-family: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-inter), var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
   }
   button, input, select, textarea, .interactive {
-    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
   table, .data-cell, .invoice-line, .metric {
     font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
   }
   small, .footnote, .tooltip, .helper-text, .caption, .subtext {
-    font-family: var(--font-open-sans), ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-inter), var(--font-open-sans), ui-sans-serif, system-ui, sans-serif;
   }
 
-  button:not([role="switch"]):not([data-slot="switch"]):not([data-slot="checkbox"]):not([role="checkbox"]):not([data-slot="combobox-item"]):not([data-slot="command-item"]),
+  button,
   a,
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   select {
-    @apply min-h-11 min-w-11 transition-all duration-200;
+    @apply transition-all duration-200;
+  }
+
+  @media (pointer: coarse) {
+    button:not([role="switch"]):not([data-slot="switch"]):not([data-slot="checkbox"]):not([role="checkbox"]):not([data-slot="combobox-item"]):not([data-slot="command-item"]):not([data-size="sm"]):not([data-size="xs"]),
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select {
+      @apply min-h-11 min-w-11;
+    }
   }
 
   .premium-card {

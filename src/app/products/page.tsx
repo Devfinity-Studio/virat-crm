@@ -23,6 +23,30 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { TableSkeleton } from "@/components/ui/app-skeletons";
 
 type Product = {
   id: number;
@@ -384,12 +408,7 @@ export default function ProductsPage() {
 
             {/* Products Catalog Display */}
             {isLoading ? (
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white p-12">
-                <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-                <p className="mt-3 text-sm font-medium text-slate-500">
-                  Loading product catalog...
-                </p>
-              </div>
+              <TableSkeleton rows={6} cols={7} />
             ) : filteredProducts.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center">
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
@@ -417,86 +436,84 @@ export default function ProductsPage() {
               <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs">
                 {/* Desktop Table View */}
                 <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="border-b border-slate-200 bg-slate-50/75 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                      <tr>
-                        <th className="px-6 py-3.5">Product Details</th>
-                        <th className="px-6 py-3.5">SKU</th>
-                        <th className="px-6 py-3.5">Category</th>
-                        <th className="px-6 py-3.5 text-right">Unit Price</th>
-                        <th className="px-6 py-3.5 text-right">Points / Qty</th>
-                        <th className="px-6 py-3.5 text-right">Min Threshold</th>
-                        <th className="px-6 py-3.5 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 font-medium">
+                  <Table>
+                    <TableHeader className="bg-slate-50/75">
+                      <TableRow>
+                        <TableHead className="px-6 py-3.5">Product Details</TableHead>
+                        <TableHead className="px-6 py-3.5">SKU</TableHead>
+                        <TableHead className="px-6 py-3.5">Category</TableHead>
+                        <TableHead className="px-6 py-3.5 text-right">Unit Price</TableHead>
+                        <TableHead className="px-6 py-3.5 text-right">Points / Qty</TableHead>
+                        <TableHead className="px-6 py-3.5 text-right">Min Threshold</TableHead>
+                        <TableHead className="px-6 py-3.5 text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {filteredProducts.map((p) => (
-                        <tr
-                          key={p.id}
-                          className="hover:bg-slate-50/80 transition-colors"
-                        >
-                          <td className="px-6 py-4">
+                        <TableRow key={p.id}>
+                          <TableCell className="px-6 py-4">
                             <div className="flex flex-col">
                               <span className="font-bold text-slate-900">
                                 {p.name}
                               </span>
                               {p.brand && (
-                                <span className="text-xs text-blue-600 font-medium">
+                                <span className="text-xs font-medium text-[#2563EB]">
                                   {p.brand}
                                 </span>
                               )}
                             </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <span className="font-mono text-xs font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
+                          </TableCell>
+                          <TableCell className="px-6 py-4">
+                            <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-medium text-slate-600">
                               {p.sku}
                             </span>
-                          </td>
-                          <td className="px-6 py-4">
+                          </TableCell>
+                          <TableCell className="px-6 py-4">
                             {p.category ? (
-                              <span className="inline-flex items-center rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 border border-emerald-100">
+                              <Badge
+                                variant="secondary"
+                                className="border border-emerald-100 bg-emerald-50 text-xs font-semibold text-emerald-700"
+                              >
                                 {p.category}
-                              </span>
+                              </Badge>
                             ) : (
-                              <span className="text-slate-400 text-xs">—</span>
+                              <span className="text-xs text-slate-400">—</span>
                             )}
-                          </td>
-                          <td className="px-6 py-4 text-right">
-                            <span className="font-bold text-slate-900">
-                              ₹{parseFloat(p.price || "0").toLocaleString("en-IN", {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                              })}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4 text-right">
+                          </TableCell>
+                          <TableCell className="px-6 py-4 text-right font-bold text-slate-900 tabular-nums">
+                            ₹{parseFloat(p.price || "0").toLocaleString("en-IN", {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </TableCell>
+                          <TableCell className="px-6 py-4 text-right tabular-nums">
                             {Number(p.pointsPerQty) > 0 ? (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700 border border-amber-200/50">
+                              <span className="inline-flex items-center gap-1 rounded-md border border-amber-200/50 bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700">
                                 <Coins className="h-3 w-3" />
                                 {p.pointsPerQty}
                               </span>
                             ) : (
-                              <span className="text-slate-400 text-xs">—</span>
+                              <span className="text-xs text-slate-400">—</span>
                             )}
-                          </td>
-                          <td className="px-6 py-4 text-right text-slate-600">
+                          </TableCell>
+                          <TableCell className="px-6 py-4 text-right text-slate-600 tabular-nums">
                             {p.minThreshold ?? 10}
-                          </td>
-                          <td className="px-6 py-4 text-right">
+                          </TableCell>
+                          <TableCell className="px-6 py-4 text-right">
                             <Button
                               variant="ghost"
                               size="sm"
                               onClick={() => openEditModal(p)}
-                              className="h-8 w-8 p-0 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg"
+                              className="h-8 w-8 rounded-lg p-0 text-slate-400 hover:bg-blue-50 hover:text-[#2563EB]"
                               title="Edit product"
                             >
                               <Edit2 className="h-4 w-4" />
                             </Button>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       ))}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 </div>
 
                 {/* Mobile Card View */}
@@ -568,34 +585,31 @@ export default function ProductsPage() {
           onClose={() => setIsQuickAddOpen(false)}
         />
 
-        {/* Edit Product Modal */}
-        {editingProduct && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-            <div className="relative w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-              <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-6 py-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
-                    <Edit2 className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">
-                      Edit Product
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      Update product details, pricing, and point incentives
-                    </p>
-                  </div>
+        {/* Edit Product Dialog */}
+        <Dialog
+          open={!!editingProduct}
+          onOpenChange={(open) => {
+            if (!open) setEditingProduct(null);
+          }}
+        >
+          <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto p-0">
+            <DialogHeader className="border-b border-slate-100 bg-slate-50/80 px-6 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2563EB] text-white shadow-xs">
+                  <Edit2 className="h-5 w-5" />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setEditingProduct(null)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
-                >
-                  <X className="h-5 w-5" />
-                </button>
+                <div>
+                  <DialogTitle className="text-base font-bold text-slate-900">
+                    Edit Product
+                  </DialogTitle>
+                  <DialogDescription className="text-xs text-slate-500">
+                    Update product details, pricing, and point incentives
+                  </DialogDescription>
+                </div>
               </div>
+            </DialogHeader>
 
-              {!isManagerOrAdmin ? (
+            {editingProduct && !isManagerOrAdmin ? (
                 <div className="p-6 text-center space-y-3">
                   <ShieldAlert className="h-10 w-10 text-amber-500 mx-auto" />
                   <h3 className="font-bold text-slate-900">Permission Required</h3>
@@ -727,20 +741,24 @@ export default function ProductsPage() {
                       <Label className="text-xs font-bold text-slate-700">
                         Product Classification
                       </Label>
-                      <select
+                      <Select
                         value={editForm.productType}
-                        onChange={(e) =>
+                        onValueChange={(v) =>
                           setEditForm({
                             ...editForm,
-                            productType: e.target.value as "single" | "plant" | "combo",
+                            productType: v as "single" | "plant" | "combo",
                           })
                         }
-                        className="h-10 w-full rounded-xl border border-input bg-white px-3 text-sm"
                       >
-                        <option value="single">Single Product</option>
-                        <option value="plant">Plant Variety</option>
-                        <option value="combo">Combination Pack (BOM)</option>
-                      </select>
+                        <SelectTrigger className="h-10 w-full rounded-xl bg-white text-sm">
+                          <SelectValue placeholder="Classification" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="single">Single Product</SelectItem>
+                          <SelectItem value="plant">Plant Variety</SelectItem>
+                          <SelectItem value="combo">Combination Pack (BOM)</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
                     <div className="space-y-1.5">
                       <Label className="text-xs font-bold text-slate-700">
@@ -813,31 +831,39 @@ export default function ProductsPage() {
                       </div>
                       {editBomComponents.map((comp, idx) => (
                         <div key={idx} className="flex items-center gap-2">
-                          <select
-                            value={comp.componentProductId}
-                            onChange={(e) => {
+                          <Select
+                            value={
+                              comp.componentProductId > 0
+                                ? String(comp.componentProductId)
+                                : undefined
+                            }
+                            onValueChange={(val) => {
                               const next = [...editBomComponents];
                               next[idx] = {
                                 ...comp,
-                                componentProductId: Number(e.target.value),
+                                componentProductId: Number(val),
                               };
                               setEditBomComponents(next);
                             }}
-                            className="h-9 flex-1 rounded-md border border-slate-200 bg-white px-2 text-xs"
                           >
-                            <option value={0}>Select physical SKU...</option>
-                            {products
-                              .filter(
-                                (p) =>
-                                  p.id !== editingProduct.id &&
-                                  p.productType !== "combo",
-                              )
-                              .map((p) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.name} ({p.sku})
-                                </option>
-                              ))}
-                          </select>
+                            <SelectTrigger className="h-9 flex-1 bg-white text-xs">
+                              <SelectValue placeholder="Select physical SKU..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {products
+                                .filter(
+                                  (p) =>
+                                    editingProduct &&
+                                    p.id !== editingProduct.id &&
+                                    p.productType !== "combo",
+                                )
+                                .map((p) => (
+                                  <SelectItem key={p.id} value={String(p.id)}>
+                                    {p.name} ({p.sku})
+                                  </SelectItem>
+                                ))}
+                            </SelectContent>
+                          </Select>
                           <Input
                             type="number"
                             min="1"
@@ -902,9 +928,8 @@ export default function ProductsPage() {
                   </div>
                 </form>
               )}
-            </div>
-          </div>
-        )}
+          </DialogContent>
+        </Dialog>
       </DashboardLayout>
     </FeatureGate>
   );

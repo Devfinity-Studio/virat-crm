@@ -4,8 +4,9 @@ import { DashboardLayout } from "@/app/_components/layout/DashboardLayout";
 import { FeatureGate } from "@/app/_components/auth/FeatureGate";
 import { CustomerForm } from "@/app/_components/crm/CustomerForm";
 import { api } from "@/trpc/react";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FormSkeleton } from "@/components/ui/app-skeletons";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 
@@ -22,8 +23,8 @@ export default function EditCustomerPage() {
   if (isLoading) {
     return (
       <DashboardLayout>
-        <div className="flex h-64 items-center justify-center">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
+        <div className="mx-auto max-w-5xl">
+          <FormSkeleton fields={6} />
         </div>
       </DashboardLayout>
     );
@@ -45,7 +46,7 @@ export default function EditCustomerPage() {
   return (
     <DashboardLayout>
       <FeatureGate featureKey="crm">
-        <div className="mx-auto max-w-5xl space-y-6 p-8">
+        <div className="mx-auto max-w-5xl space-y-6">
           <div className="flex items-center gap-4">
             <Link href="/crm">
               <Button variant="ghost" size="icon">

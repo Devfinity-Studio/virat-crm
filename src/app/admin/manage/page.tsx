@@ -24,11 +24,21 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { TableSkeleton } from "@/components/ui/app-skeletons";
 import { toast } from "sonner";
 
 export default function RolesAdminPage() {
   const [formData, setFormData] = useState({ name: "", description: "", codeSeries: "" });
   const [editingRole, setEditingRole] = useState<{name: string, description: string, codeSeries: string} | null>(null);
+  const [roleToDelete, setRoleToDelete] = useState<string | null>(null);
 
   const utils = api.useUtils();
   const { data: roles, isLoading } = api.roles.getAll.useQuery();
@@ -163,8 +173,8 @@ export default function RolesAdminPage() {
               </CardHeader>
               <CardContent className="p-0">
                 {isLoading ? (
-                  <div className="flex justify-center p-12">
-                    <Loader2 className="text-primary h-8 w-8 animate-spin" />
+                  <div className="p-4">
+                    <TableSkeleton rows={4} cols={5} />
                   </div>
                 ) : (
                   <Table>
@@ -221,15 +231,7 @@ export default function RolesAdminPage() {
                               disabled={
                                 role.isSystem || deleteMutation.isPending
                               }
-                              onClick={() => {
-                                if (
-                                  confirm(
-                                    `Are you sure you want to delete the ${role.name} role?`,
-                                  )
-                                ) {
-                                  deleteMutation.mutate({ name: role.name });
-                                }
-                              }}
+                              onClick={() => setRoleToDelete(role.name)}
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -242,17 +244,24 @@ export default function RolesAdminPage() {
               </CardContent>
             </Card>
           </div>
-          {/* Edit Role Modal */}
-          {editingRole && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
-              <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-                <h3 className="text-lg font-bold">Edit Role: {editingRole.name}</h3>
-                <form 
+          {/* Edit Role Dialog */}
+          <Dialog
+            open={!!editingRole}
+            onOpenChange={(open) => {
+              if (!open) setEditingRole(null);
+            }}
+          >
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Edit Role: {editingRole?.name}</DialogTitle>
+              </DialogHeader>
+              {editingRole && (
+                <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     updateMutation.mutate(editingRole);
                   }}
-                  className="space-y-4 mt-4"
+                  className="space-y-4 pt-2"
                 >
                   <div className="space-y-2">
                     <Label>Starting E-Code</Label>
@@ -274,14 +283,32 @@ export default function RolesAdminPage() {
                       onChange={(e) => setEditingRole({ ...editingRole, description: e.target.value })}
                     />
                   </div>
-                  <div className="flex justify-end gap-2 pt-2">
+                  <DialogFooter>
                     <Button type="button" variant="ghost" onClick={() => setEditingRole(null)}>Cancel</Button>
                     <Button type="submit" disabled={updateMutation.isPending}>Save</Button>
-                  </div>
+                  </DialogFooter>
                 </form>
-              </div>
-            </div>
-          )}
+              )}
+            </DialogContent>
+          </Dialog>
+
+          <ConfirmDialog
+            open={roleToDelete !== null}
+            onOpenChange={(open) => {
+              if (!open) setRoleToDelete(null);
+            }}
+            title={`Delete "${roleToDelete ?? ""}" role?`}
+            description="Users currently assigned this custom role should be reassigned before deletion."
+            confirmLabel="Delete Role"
+            destructive
+            isLoading={deleteMutation.isPending}
+            onConfirm={() => {
+              if (roleToDelete) {
+                deleteMutation.mutate({ name: roleToDelete });
+                setRoleToDelete(null);
+              }
+            }}
+          />
         </div>
       </FeatureGate>
     </DashboardLayout>

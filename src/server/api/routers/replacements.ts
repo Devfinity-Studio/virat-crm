@@ -4,6 +4,7 @@ import { replacements, sales, replacementItems } from "@/server/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { sendNotificationToUser } from "@/server/lib/push";
 import { TRPCError } from "@trpc/server";
+import { SAFE_USER_RELATION_COLUMNS } from "@/server/lib/user-projections";
 
 export const replacementsRouter = createTRPCRouter({
   createReplacement: featureProtectedProcedure("sales")
@@ -107,8 +108,8 @@ export const replacementsRouter = createTRPCRouter({
         where: eq(replacements.userId, ctx.dbUser.id),
         with: {
           sale: true,
-          user: true,
-          ao: true,
+          user: { columns: SAFE_USER_RELATION_COLUMNS },
+          ao: { columns: SAFE_USER_RELATION_COLUMNS },
           items: {
             with: { product: true },
           },
@@ -117,6 +118,7 @@ export const replacementsRouter = createTRPCRouter({
           },
         },
         orderBy: (replacements, { desc }) => [desc(replacements.createdAt)],
+        limit: 200,
       });
     },
   ),
@@ -126,8 +128,8 @@ export const replacementsRouter = createTRPCRouter({
       return ctx.db.query.replacements.findMany({
         with: {
           sale: true,
-          user: true,
-          ao: true,
+          user: { columns: SAFE_USER_RELATION_COLUMNS },
+          ao: { columns: SAFE_USER_RELATION_COLUMNS },
           items: {
             with: { product: true },
           },
@@ -136,6 +138,7 @@ export const replacementsRouter = createTRPCRouter({
           },
         },
         orderBy: (replacements, { desc }) => [desc(replacements.createdAt)],
+        limit: 200,
       });
     }
 
@@ -144,8 +147,8 @@ export const replacementsRouter = createTRPCRouter({
       where: eq(replacements.branchId, ctx.dbUser.branchId!),
       with: {
         sale: true,
-        user: true,
-        ao: true,
+        user: { columns: SAFE_USER_RELATION_COLUMNS },
+        ao: { columns: SAFE_USER_RELATION_COLUMNS },
         items: {
           with: { product: true },
         },
@@ -154,6 +157,7 @@ export const replacementsRouter = createTRPCRouter({
         },
       },
       orderBy: (replacements, { desc }) => [desc(replacements.createdAt)],
+      limit: 200,
     });
   }),
 

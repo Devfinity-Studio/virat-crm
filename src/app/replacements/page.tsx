@@ -12,7 +12,9 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Plus, Loader2, FileText, Download, UserCheck, Package } from "lucide-react";
+import { Plus, FileText, Download, UserCheck, Package } from "lucide-react";
+import { toast } from "sonner";
+import { CardGridSkeleton } from "@/components/ui/app-skeletons";
 import * as ExcelJS from "exceljs";
 import { saveAs } from "file-saver";
 import Link from "next/link";
@@ -35,7 +37,7 @@ export default function ReplacementsDashboard() {
 
   const handleExportExcel = async () => {
     if (!filteredReplacements || filteredReplacements.length === 0) {
-      alert("No data to export");
+      toast.error("No replacement records to export");
       return;
     }
 
@@ -168,9 +170,7 @@ export default function ReplacementsDashboard() {
         </div>
 
         {isLoading ? (
-          <div className="flex h-40 items-center justify-center">
-            <Loader2 className="text-blue-600 h-8 w-8 animate-spin" />
-          </div>
+          <CardGridSkeleton count={4} />
         ) : filteredReplacements.length === 0 ? (
           <Card className="flex flex-col items-center justify-center border-dashed p-8 text-center bg-white">
             <p className="text-slate-600 text-sm font-medium">

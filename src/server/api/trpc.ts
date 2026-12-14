@@ -2,15 +2,14 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import { type OpenApiMeta } from "trpc-to-openapi";
 import superjson from "superjson";
 import { ZodError } from "zod";
+import { db } from "@/server/db";
+import { verifyFieldGpsSession } from "@/lib/redis";
 import { getSession, getSessionFromHeaders } from "@/server/lib/auth";
 
-import { db } from "@/server/db";
-import { users } from "@/server/db/schema/users";
-import { eq } from "drizzle-orm";
-import { verifyFieldGpsSession } from "@/lib/redis";
 import {
   getCachedRolePermission,
   getCachedSystemSettings,
+  getCachedUserContext,
 } from "@/server/lib/config-cache";
 
 /**
@@ -23,44 +22,11 @@ export const createTRPCContext = async (opts: { headers: Headers }) => {
     (await getSession()) ?? (await getSessionFromHeaders(opts.headers));
   const userId = session?.userId;
 
-  // Project explicit non-secret columns so `password` never leaves Neon Postgres
-  const dbUser = userId
-    ? await db.query.users.findFirst({
-        where: eq(users.id, userId),
-        columns: {
-          id: true,
-          email: true,
-          employeeCode: true,
-          firstName: true,
-          lastName: true,
-          fatherName: true,
-          profilePhoto: true,
-          joiningDate: true,
-          dob: true,
-          bloodGroup: true,
-          joiningRole: true,
-          promotionDate: true,
-          role: true,
-          branchId: true,
-          isActive: true,
-          lastActiveAt: true,
-          lastLat: true,
-          lastLng: true,
-          connectivityStatus: true,
-          phone: true,
-          failedLoginAttempts: true,
-          accountLockedUntil: true,
-          lockoutReason: true,
-          emailNotifications: true,
-          smsNotifications: true,
-          createdAt: true,
-          updatedAt: true,
-        },
-      })
-    : null;
-
-  // Distributed Redis-backed system settings (ex: 300) with Neon fallback
-  const settings = await getCachedSystemSettings(db);
+  // Redis-cached non-secret user context + distributed system settings (zero Neon hit on cache hit)
+  const [dbUser, settings] = await Promise.all([
+    userId ? getCachedUserContext(db, userId) : Promise.resolve(null),
+    getCachedSystemSettings(db),
+  ]);
 
   return {
     db,

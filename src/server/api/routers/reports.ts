@@ -264,14 +264,26 @@ export const reportsRouter = createTRPCRouter({
         .orderBy(employeeLocations.recordedAt);
 
       const coordAddressMap = new Map<string, string>();
+      const uniqueCoords = new Map<string, { lat: number; lng: number }>();
       for (const row of rawLocationLogs) {
-        const coordKey = `${Number(row.latitude).toFixed(4)},${Number(row.longitude).toFixed(4)}`;
-        if (!coordAddressMap.has(coordKey)) {
-          const addr = await reverseGeocode(
-            Number(row.latitude),
-            Number(row.longitude),
-          );
-          coordAddressMap.set(coordKey, addr);
+        const lat = Number(row.latitude);
+        const lng = Number(row.longitude);
+        const coordKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+        if (!uniqueCoords.has(coordKey)) {
+          uniqueCoords.set(coordKey, { lat, lng });
+        }
+      }
+      const coordEntries = Array.from(uniqueCoords.entries());
+      for (let i = 0; i < coordEntries.length; i += 5) {
+        const chunk = coordEntries.slice(i, i + 5);
+        const resolved = await Promise.all(
+          chunk.map(async ([key, coord]) => [
+            key,
+            await reverseGeocode(coord.lat, coord.lng),
+          ] as const),
+        );
+        for (const [key, addr] of resolved) {
+          coordAddressMap.set(key, addr);
         }
       }
 
@@ -1358,6 +1370,15 @@ export const reportsRouter = createTRPCRouter({
           where: and(
             gte(customerVisits.date, `${monthStr}-01`),
             lte(customerVisits.date, `${monthStr}-31`),
+            targetBranchId
+              ? inArray(
+                  customerVisits.userId,
+                  ctx.db
+                    .select({ id: users.id })
+                    .from(users)
+                    .where(eq(users.branchId, targetBranchId)),
+                )
+              : undefined,
           ),
           columns: { userId: true },
         }),
@@ -1695,19 +1716,21 @@ export const reportsRouter = createTRPCRouter({
               })),
               compMap,
             );
-            for (const e of exploded) {
-              await tx
-                .update(inventory)
-                .set({
-                  quantity: sql`GREATEST(0, ${inventory.quantity} - ${e.quantity})`,
-                })
-                .where(
-                  and(
-                    eq(inventory.branchId, input.branchId),
-                    eq(inventory.productId, e.productId),
+            await Promise.all(
+              exploded.map((e) =>
+                tx
+                  .update(inventory)
+                  .set({
+                    quantity: sql`GREATEST(0, ${inventory.quantity} - ${e.quantity})`,
+                  })
+                  .where(
+                    and(
+                      eq(inventory.branchId, input.branchId),
+                      eq(inventory.productId, e.productId),
+                    ),
                   ),
-                );
-            }
+              ),
+            );
           }
         }
 

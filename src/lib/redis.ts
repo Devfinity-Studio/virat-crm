@@ -28,6 +28,7 @@ export const MAX_SYNC_JITTER_MS = 45_000;
 export const ACTIVE_FIELD_USERS_KEY = "active:field_users";
 export const ACTIVE_STAGED_USERS_KEY = "active:staged_users";
 export const SYSTEM_SETTINGS_CACHE_KEY = "cache:system_settings:global";
+export const ADMIN_ALERTS_CACHE_KEY = "cache:admin_alerts:latest";
 
 export function userLocationKey(userId: string): string {
   return `user:loc:${userId}`;
@@ -39,6 +40,14 @@ export function locationStagingKey(userId: string): string {
 
 export function rolePermissionsCacheKey(role: string): string {
   return `cache:role_permissions:${role}`;
+}
+
+export function userContextCacheKey(userId: string): string {
+  return `cache:user_ctx:${userId}`;
+}
+
+export function unreadSummaryCacheKey(userId: string): string {
+  return `cache:notif_summary:${userId}`;
 }
 
 export type LiveStatusBadge =

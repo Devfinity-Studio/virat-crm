@@ -4,6 +4,7 @@ import { db } from "@/server/db";
 import { users } from "@/server/db/schema/users";
 import { eq } from "drizzle-orm";
 import ExcelJS from "exceljs";
+import { SAFE_USER_RELATION_COLUMNS } from "@/server/lib/user-projections";
 
 export async function GET() {
   try {
@@ -20,7 +21,7 @@ export async function GET() {
     const customersData = await db.query.customers.findMany({
       with: {
         branch: true,
-        creator: true,
+        creator: { columns: SAFE_USER_RELATION_COLUMNS },
       },
       orderBy: (customers, { desc }) => [desc(customers.createdAt)],
     });

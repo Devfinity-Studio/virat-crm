@@ -111,41 +111,31 @@ export const analyticsRouter = createTRPCRouter({
       const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
 
       const filters: SQL[] = [gte(employeeLocations.recordedAt, startOfDay)];
+      const leaveFilters: SQL[] = [eq(leaves.status, "Pending")];
+
       if (effectiveBranchId) {
         const branchUsers = await ctx.db.query.users.findMany({
           where: eq(users.branchId, effectiveBranchId),
           columns: { id: true },
         });
         const branchUserIds = branchUsers.map((u) => u.id);
-        if (branchUserIds.length > 0) {
-          filters.push(inArray(employeeLocations.employeeId, branchUserIds));
-        } else {
+        if (branchUserIds.length === 0) {
           return { activeToday: 0, pendingLeaves: 0 };
         }
+        filters.push(inArray(employeeLocations.employeeId, branchUserIds));
+        leaveFilters.push(inArray(leaves.userId, branchUserIds));
       }
 
-      const [activeStaff] = await ctx.db
-        .select({ count: countDistinct(employeeLocations.employeeId) })
-        .from(employeeLocations)
-        .where(and(...filters));
-
-      // Leaves are branch-specific
-      const leaveFilters: SQL[] = [eq(leaves.status, "Pending")];
-      if (effectiveBranchId) {
-        const branchUsers = await ctx.db.query.users.findMany({
-          where: eq(users.branchId, effectiveBranchId),
-          columns: { id: true },
-        });
-        const branchUserIds = branchUsers.map((u) => u.id);
-        if (branchUserIds.length > 0) {
-          leaveFilters.push(inArray(leaves.userId, branchUserIds));
-        }
-      }
-
-      const [pendingLeaves] = await ctx.db
-        .select({ count: count(leaves.id) })
-        .from(leaves)
-        .where(and(...leaveFilters));
+      const [[activeStaff], [pendingLeaves]] = await Promise.all([
+        ctx.db
+          .select({ count: countDistinct(employeeLocations.employeeId) })
+          .from(employeeLocations)
+          .where(and(...filters)),
+        ctx.db
+          .select({ count: count(leaves.id) })
+          .from(leaves)
+          .where(and(...leaveFilters)),
+      ]);
 
       return {
         activeToday: activeStaff?.count ?? 0,
@@ -192,7 +182,8 @@ export const analyticsRouter = createTRPCRouter({
         })
         .from(sales)
         .innerJoin(branches, eq(sales.branchId, branches.id))
-        .where(and(gte(sales.createdAt, start), lte(sales.createdAt, end)));
+        .where(and(gte(sales.createdAt, start), lte(sales.createdAt, end)))
+        .limit(5000);
 
       // Simple CSV generation
       const header = "Order #,Customer,Amount,Status,Date,Branch\n";
@@ -227,7 +218,8 @@ export const analyticsRouter = createTRPCRouter({
             lte(employeeLocations.recordedAt, end),
           ),
         )
-        .orderBy(desc(employeeLocations.recordedAt));
+        .orderBy(desc(employeeLocations.recordedAt))
+        .limit(5000);
 
       const header = "Date,User,Latitude,Longitude,Logged At\n";
       const rows = data

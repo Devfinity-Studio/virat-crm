@@ -168,9 +168,13 @@ export function LocationTrackerProvider({
       }
     })();
 
-    // Evaluate gatekeeper checks
+    // Evaluate gatekeeper checks — only active field Employees are tracked
     const initEngine = async () => {
-      if (Capacitor.isNativePlatform() && user.role === "Employee") {
+      if (user.role !== "Employee") {
+        return;
+      }
+
+      if (Capacitor.isNativePlatform()) {
         const reqs = await getNativeRequirements();
         if (!reqs.allPassed) {
           setShowPermissionModal(true);
@@ -182,14 +186,7 @@ export function LocationTrackerProvider({
       setPermissionState(perm);
 
       if (perm !== "GRANTED") {
-        if (user.role === "Employee") {
-          setShowPermissionModal(true);
-        } else {
-          const granted = await locationEngine.requestPermission();
-          if (granted) {
-            await locationEngine.startTracking();
-          }
-        }
+        setShowPermissionModal(true);
       } else {
         await locationEngine.startTracking();
       }

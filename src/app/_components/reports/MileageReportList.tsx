@@ -10,6 +10,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { TableSkeleton } from "@/components/ui/app-skeletons";
 import { format } from "date-fns";
 
 export function MileageReportList({ isManager, isAdmin }: { isManager: boolean, isAdmin?: boolean }) {
@@ -171,9 +181,7 @@ export function MileageReportList({ isManager, isAdmin }: { isManager: boolean, 
       </div>
 
       {isLoading ? (
-        <div className="flex h-64 items-center justify-center rounded-2xl border border-slate-100 bg-white/50 backdrop-blur-sm">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-        </div>
+        <TableSkeleton rows={5} cols={4} />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
           <div className="flex items-center gap-4 border-b border-slate-100 bg-slate-50/50 p-4">
@@ -182,7 +190,7 @@ export function MileageReportList({ isManager, isAdmin }: { isManager: boolean, 
             </div>
             <div>
               <h3 className="font-bold text-slate-900">Total Mileage</h3>
-              <p className="text-2xl font-black tracking-tight text-blue-600">
+              <p className="text-2xl font-black tracking-tight text-blue-600 tabular-nums">
                 {data?.totalKm ?? 0}{" "}
                 <span className="text-sm font-medium text-slate-500">km</span>
               </p>
@@ -195,25 +203,22 @@ export function MileageReportList({ isManager, isAdmin }: { isManager: boolean, 
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-slate-600">
-                <thead className="bg-slate-50/50 text-xs font-semibold tracking-wider text-slate-500 uppercase">
-                  <tr>
-                    <th className="px-6 py-4">Date</th>
-                    <th className="px-6 py-4">Employee</th>
-                    <th className="px-6 py-4 text-right">Distance (km)</th>
-                    <th className="px-6 py-4 text-right">Data Points</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
+              <Table>
+                <TableHeader className="bg-slate-50/60">
+                  <TableRow>
+                    <TableHead className="px-6 py-3.5">Date</TableHead>
+                    <TableHead className="px-6 py-3.5">Employee</TableHead>
+                    <TableHead className="px-6 py-3.5 text-right">Distance (km)</TableHead>
+                    <TableHead className="px-6 py-3.5 text-right">Data Points</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {data?.records.map((r) => (
-                    <tr
-                      key={r.id}
-                      className="transition-colors odd:bg-white even:bg-slate-100 hover:bg-slate-200/50"
-                    >
-                      <td className="px-6 py-4 font-medium whitespace-nowrap text-slate-900">
+                    <TableRow key={r.id}>
+                      <TableCell className="px-6 py-4 font-medium whitespace-nowrap text-slate-900 tabular-nums">
                         {r.date}
-                      </td>
-                      <td className="px-6 py-4">
+                      </TableCell>
+                      <TableCell className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 font-bold text-slate-600">
                             {r.userName.charAt(0)}
@@ -227,19 +232,19 @@ export function MileageReportList({ isManager, isAdmin }: { isManager: boolean, 
                             </p>
                           </div>
                         </div>
-                      </td>
-                      <td className="px-6 py-4 text-right font-black tracking-tight whitespace-nowrap text-blue-600">
+                      </TableCell>
+                      <TableCell className="px-6 py-4 text-right font-black tracking-tight whitespace-nowrap text-blue-600 tabular-nums">
                         {r.totalDistanceKm}
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                      </TableCell>
+                      <TableCell className="px-6 py-4 text-right tabular-nums">
+                        <Badge variant="secondary" className="font-semibold text-slate-600">
                           {r.validPointsCount}
-                        </span>
-                      </td>
-                    </tr>
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           )}
         </div>

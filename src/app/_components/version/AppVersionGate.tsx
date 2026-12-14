@@ -68,9 +68,16 @@ export function AppVersionGate({ children }: { children: React.ReactNode }) {
 
     void runCheck(true);
 
-    // Re-check when app regains focus or visibility
+    let lastCheckedAt = Date.now();
+    const COOLDOWN_MS = 15 * 60 * 1000;
+
+    // Re-check when app regains visibility after 15-minute cooldown
     const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastCheckedAt >= COOLDOWN_MS
+      ) {
+        lastCheckedAt = Date.now();
         void runCheck(false);
       }
     };

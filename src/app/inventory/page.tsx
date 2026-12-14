@@ -14,6 +14,27 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { DashboardLayout } from "@/app/_components/layout/DashboardLayout";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { TableSkeleton } from "@/components/ui/app-skeletons";
 
 export default function InventoryPage() {
   const { data: user } = api.users.getMe.useQuery();
@@ -103,7 +124,7 @@ export default function InventoryPage() {
   return (
     <DashboardLayout>
       <FeatureGate featureKey="inventory">
-        <div className="mx-auto max-w-7xl space-y-8 p-8">
+        <div className="mx-auto max-w-7xl space-y-6">
           {/* Header */}
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
             <div>
@@ -115,13 +136,13 @@ export default function InventoryPage() {
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <button
+              <Button
                 onClick={() => setIsAddModalOpen(true)}
-                className="bg-primary text-primary-foreground flex items-center gap-2 rounded-xl px-5 py-2 text-sm font-bold shadow-[0_1px_3px_rgba(37,99,235,0.2)] transition-all hover:opacity-90"
+                className="rounded-xl bg-[#2563EB] text-white hover:bg-blue-700"
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="mr-1.5 h-4 w-4" />
                 Add Product
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -162,228 +183,194 @@ export default function InventoryPage() {
               </div>
             </div>
 
-            <div className="flex flex-col divide-y divide-slate-100">
-              {isLoading ? (
-                Array.from({ length: 5 }).map((_, i) => (
-                  <div
-                    key={i}
-                    className="flex animate-pulse items-center justify-between p-5"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="h-10 w-10 rounded-xl bg-slate-200" />
-                      <div className="flex flex-col gap-2">
-                        <div className="h-4 w-32 rounded bg-slate-200" />
-                        <div className="h-3 w-20 rounded bg-slate-200" />
-                      </div>
-                    </div>
-                    <div className="h-8 w-24 rounded-full bg-slate-200" />
-                  </div>
-                ))
-              ) : filteredStock?.length === 0 ? (
-                <div className="px-6 py-12 text-center font-medium text-slate-500 italic">
-                  No products found matching your search.
-                </div>
-              ) : (
-                filteredStock?.map((item) => (
-                  <div
-                    key={item.productId}
-                    className="group flex flex-col justify-between gap-4 px-4 py-2.5 transition-colors odd:bg-white even:bg-slate-100 hover:bg-slate-200/50 sm:flex-row sm:items-center"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="bg-primary/10 text-primary hidden h-12 w-12 items-center justify-center rounded-xl font-bold shadow-sm sm:flex">
-                        <Package className="h-5 w-5" />
-                      </div>
-                      <div className="flex flex-col">
-                        <span className="text-base font-bold tracking-tight text-slate-900">
-                          {item.product.name}
-                        </span>
-                        <span className="mt-0.5 font-mono text-xs text-slate-500">
-                          {item.product.sku}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-6 sm:w-1/2 sm:justify-end">
-                      <div className="flex flex-col sm:items-end">
-                        <span className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">
-                          Price
-                        </span>
-                        <span className="text-lg font-bold text-emerald-600 tabular-nums">
-                          ₹{item.product.price}
-                        </span>
-                      </div>
-
-                      <div className="flex w-16 flex-col sm:items-end">
-                        <span className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">
-                          In Stock
-                        </span>
-                        <span className="text-lg font-bold text-slate-900 tabular-nums">
-                          {item.quantity}
-                        </span>
-                      </div>
-
-                      <div
-                        className={cn(
-                          "inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-bold shadow-sm",
-                          item.quantity === 0
-                            ? "bg-rose-500 text-white"
-                            : item.quantity < 10
-                              ? "bg-amber-400 text-amber-950"
-                              : "bg-emerald-500 text-white",
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "h-1.5 w-1.5 rounded-full shadow-sm",
+            {isLoading ? (
+              <div className="p-4">
+                <TableSkeleton rows={5} cols={4} />
+              </div>
+            ) : filteredStock?.length === 0 ? (
+              <div className="px-6 py-12 text-center font-medium text-slate-500 italic">
+                No products found matching your search.
+              </div>
+            ) : (
+              <Table>
+                <TableHeader className="bg-slate-50/75">
+                  <TableRow>
+                    <TableHead>Product / SKU</TableHead>
+                    <TableHead className="text-right">Price (INR)</TableHead>
+                    <TableHead className="text-right">In Stock</TableHead>
+                    <TableHead className="text-right">Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredStock?.map((item) => (
+                    <TableRow key={item.productId}>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <div className="hidden h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-[#2563EB] sm:flex">
+                            <Package className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <div className="font-semibold text-slate-900">
+                              {item.product.name}
+                            </div>
+                            <div className="font-mono text-xs text-slate-500">
+                              {item.product.sku}
+                            </div>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right font-bold text-emerald-700 tabular-nums">
+                        ₹{item.product.price}
+                      </TableCell>
+                      <TableCell className="text-right font-bold text-slate-900 tabular-nums">
+                        {item.quantity}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Badge
+                          variant={
                             item.quantity === 0
-                              ? "animate-pulse bg-white"
+                              ? "destructive"
                               : item.quantity < 10
-                                ? "bg-amber-950/50"
-                                : "bg-white",
+                                ? "secondary"
+                                : "default"
+                          }
+                          className={cn(
+                            "text-[11px] font-bold",
+                            item.quantity >= 10 &&
+                              "bg-emerald-600 text-white hover:bg-emerald-600",
+                            item.quantity > 0 &&
+                              item.quantity < 10 &&
+                              "bg-amber-100 text-amber-900 hover:bg-amber-100",
                           )}
-                        />
-                        {item.quantity === 0
-                          ? "OUT OF STOCK"
-                          : item.quantity < 10
-                            ? "LOW STOCK"
-                            : "IN STOCK"}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
+                        >
+                          {item.quantity === 0
+                            ? "OUT OF STOCK"
+                            : item.quantity < 10
+                              ? "LOW STOCK"
+                              : "IN STOCK"}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
           </div>
         </div>
       </FeatureGate>
 
-      {/* Add Product Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div className="animate-in fade-in zoom-in-95 w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl duration-200">
-            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
-              <h3 className="text-lg font-bold text-slate-900">
-                Add New Product
-              </h3>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="text-slate-400 transition-colors hover:text-slate-600"
-              >
-                ✕
-              </button>
+      {/* Add Product Dialog */}
+      <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add New Product</DialogTitle>
+            <DialogDescription>
+              Create a new SKU in your catalog and branch inventory.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="inv-prod-name">Product Name</Label>
+              <Input
+                id="inv-prod-name"
+                placeholder="e.g. Premium Filter"
+                value={newProduct.name}
+                onChange={(e) =>
+                  setNewProduct({ ...newProduct, name: e.target.value })
+                }
+              />
             </div>
-            <div className="space-y-4 p-6">
+            <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="text-sm font-bold text-slate-700">
-                  Product Name
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Premium Filter"
-                  className="focus:ring-primary/20 focus:border-primary w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm transition-all outline-none focus:ring-2"
-                  value={newProduct.name}
+                <Label htmlFor="inv-prod-sku">SKU (Auto-generated)</Label>
+                <Input
+                  id="inv-prod-sku"
+                  disabled
+                  placeholder="Auto-generated"
+                  className="bg-slate-100 uppercase"
+                  value={newProduct.sku}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="inv-prod-price">Selling Price (₹)</Label>
+                <Input
+                  id="inv-prod-price"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="0.00"
+                  className="text-right tabular-nums"
+                  value={newProduct.price}
                   onChange={(e) =>
-                    setNewProduct({ ...newProduct, name: e.target.value })
+                    setNewProduct({ ...newProduct, price: e.target.value })
                   }
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-bold text-slate-700">
-                    SKU (Auto-generated)
-                  </label>
-                  <input
-                    type="text"
-                    disabled
-                    placeholder="Auto-generated"
-                    className="focus:ring-primary/20 focus:border-primary w-full rounded-xl border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm uppercase transition-all outline-none focus:ring-2 opacity-70 cursor-not-allowed"
-                    value={newProduct.sku}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-bold text-slate-700">
-                    Selling Price (₹)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="0.00"
-                    className="focus:ring-primary/20 focus:border-primary w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm transition-all outline-none focus:ring-2"
-                    value={newProduct.price}
-                    onChange={(e) =>
-                      setNewProduct({ ...newProduct, price: e.target.value })
-                    }
-                  />
-                </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="inv-prod-cat">Category</Label>
+                <Input
+                  id="inv-prod-cat"
+                  placeholder="e.g. Fertilizer"
+                  value={newProduct.category}
+                  onChange={(e) =>
+                    setNewProduct({ ...newProduct, category: e.target.value })
+                  }
+                />
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-bold text-slate-700">
-                    Category
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Fertilizer"
-                    className="focus:ring-primary/20 focus:border-primary w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm transition-all outline-none focus:ring-2"
-                    value={newProduct.category}
-                    onChange={(e) =>
-                      setNewProduct({ ...newProduct, category: e.target.value })
-                    }
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-sm font-bold text-slate-700">
-                    HSN Code
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. 00005"
-                    className="focus:ring-primary/20 focus:border-primary w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm transition-all outline-none focus:ring-2"
-                    value={newProduct.hsnCode}
-                    onChange={(e) =>
-                      setNewProduct({ ...newProduct, hsnCode: e.target.value })
-                    }
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-sm font-bold text-slate-700">
-                    Points Per Qty
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="e.g. 10"
-                    className="focus:ring-primary/20 focus:border-primary w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm transition-all outline-none focus:ring-2"
-                    value={newProduct.pointsPerQty}
-                    onChange={(e) =>
-                      setNewProduct({ ...newProduct, pointsPerQty: e.target.value })
-                    }
-                  />
-                </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="inv-prod-hsn">HSN Code</Label>
+                <Input
+                  id="inv-prod-hsn"
+                  placeholder="e.g. 00005"
+                  value={newProduct.hsnCode}
+                  onChange={(e) =>
+                    setNewProduct({ ...newProduct, hsnCode: e.target.value })
+                  }
+                />
               </div>
             </div>
-            <div className="flex justify-end gap-3 border-t border-slate-100 bg-slate-50 px-6 py-5">
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="rounded-xl px-5 py-2.5 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-100"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleAddProduct}
-                disabled={addProductMutation.isPending}
-                className="bg-primary text-primary-foreground flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold shadow-[0_1px_3px_rgba(37,99,235,0.2)] transition-all hover:opacity-90 disabled:opacity-50"
-              >
-                {addProductMutation.isPending ? "Adding..." : "Add Product"}
-              </button>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="inv-prod-pts">Points Per Qty</Label>
+                <Input
+                  id="inv-prod-pts"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="e.g. 10"
+                  className="text-right tabular-nums"
+                  value={newProduct.pointsPerQty}
+                  onChange={(e) =>
+                    setNewProduct({
+                      ...newProduct,
+                      pointsPerQty: e.target.value,
+                    })
+                  }
+                />
+              </div>
             </div>
           </div>
-        </div>
-      )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsAddModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleAddProduct}
+              disabled={addProductMutation.isPending}
+              className="bg-[#2563EB] text-white hover:bg-blue-700"
+            >
+              {addProductMutation.isPending ? "Adding..." : "Add Product"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }

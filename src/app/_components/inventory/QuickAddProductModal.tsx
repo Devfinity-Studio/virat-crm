@@ -7,6 +7,20 @@ import { Loader2, Plus, PackagePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface QuickAddProductModalProps {
   isOpen: boolean;
@@ -90,7 +104,9 @@ export function QuickAddProductModal({
     onClose();
   };
 
-  if (!isOpen) return null;
+  const handleOpenChange = (open: boolean) => {
+    if (!open) handleClose();
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,31 +139,23 @@ export function QuickAddProductModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-      <div className="relative w-full max-w-lg rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-6 py-4">
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto p-0">
+        <DialogHeader className="border-b border-slate-100 bg-slate-50/80 px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-xs">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2563EB] text-white shadow-xs">
               <PackagePlus className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900">
+              <DialogTitle className="text-base font-bold text-slate-900">
                 Add New Product
-              </h2>
-              <p className="text-xs text-slate-500">
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
                 Quickly add product to the active inventory catalog
-              </p>
+              </DialogDescription>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+        </DialogHeader>
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
@@ -231,17 +239,21 @@ export function QuickAddProductModal({
               <Label className="text-xs font-semibold text-slate-700">
                 Product Classification
               </Label>
-              <select
+              <Select
                 value={productType}
-                onChange={(e) =>
-                  setProductType(e.target.value as "single" | "plant" | "combo")
+                onValueChange={(v) =>
+                  setProductType(v as "single" | "plant" | "combo")
                 }
-                className="h-11 w-full rounded-md border border-input bg-slate-50/50 px-3 text-sm focus:bg-white"
               >
-                <option value="single">Single Product</option>
-                <option value="plant">Plant Variety</option>
-                <option value="combo">Combination Pack (BOM)</option>
-              </select>
+                <SelectTrigger className="h-11 w-full bg-slate-50/50 text-sm focus:bg-white">
+                  <SelectValue placeholder="Classification" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="single">Single Product</SelectItem>
+                  <SelectItem value="plant">Plant Variety</SelectItem>
+                  <SelectItem value="combo">Combination Pack (BOM)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-slate-700">
@@ -310,27 +322,34 @@ export function QuickAddProductModal({
               </div>
               {bomComponents.map((comp, idx) => (
                 <div key={idx} className="flex items-center gap-2">
-                  <select
-                    value={comp.componentProductId}
-                    onChange={(e) => {
+                  <Select
+                    value={
+                      comp.componentProductId > 0
+                        ? String(comp.componentProductId)
+                        : undefined
+                    }
+                    onValueChange={(val) => {
                       const next = [...bomComponents];
                       next[idx] = {
                         ...comp,
-                        componentProductId: Number(e.target.value),
+                        componentProductId: Number(val),
                       };
                       setBomComponents(next);
                     }}
-                    className="h-9 flex-1 rounded-md border border-slate-200 bg-white px-2 text-xs"
                   >
-                    <option value={0}>Select physical SKU...</option>
-                    {existingProducts
-                      .filter((p) => p.productType !== "combo")
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({p.sku})
-                        </option>
-                      ))}
-                  </select>
+                    <SelectTrigger className="h-9 flex-1 bg-white text-xs">
+                      <SelectValue placeholder="Select physical SKU..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {existingProducts
+                        .filter((p) => p.productType !== "combo")
+                        .map((p) => (
+                          <SelectItem key={p.id} value={String(p.id)}>
+                            {p.name} ({p.sku})
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
                   <Input
                     type="number"
                     min="1"
@@ -400,8 +419,8 @@ export function QuickAddProductModal({
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

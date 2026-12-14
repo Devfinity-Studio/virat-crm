@@ -4,6 +4,7 @@ import { db } from "@/server/db";
 import { users, employeeTrackingStatus, adminAlerts } from "@/server/db/schema";
 import { eq } from "drizzle-orm";
 import { notifyAdmins } from "@/server/lib/monitoring";
+import { invalidateAdminAlertsCache } from "@/server/lib/config-cache";
 import { logSystemEvent, extractClientInfo } from "@/server/lib/audit-logger";
 import {
   ACTIVE_FIELD_USERS_KEY,
@@ -79,8 +80,11 @@ export async function POST(request: NextRequest) {
       metadata: JSON.stringify({ reason }),
     });
 
-    // 3. Dispatch push notifications and in-app alerts to all admins
-    await notifyAdmins(title, message);
+    // 3. Push notifications, in-app alerts, and invalidate alerts cache
+    await Promise.all([
+      invalidateAdminAlertsCache(),
+      notifyAdmins(title, message),
+    ]);
 
     // 4. Log to developer audit log
     const { ipAddress, userAgent } = extractClientInfo(request.headers);

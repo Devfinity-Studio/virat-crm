@@ -13,6 +13,13 @@ import { GenericUploader, type UploadedFile } from "@/app/_components/ui/Generic
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 export function AddUserForm({ onSuccess }: { onSuccess: () => void }) {
   const [successData, setSuccessData] = useState<{name: string, employeeCode: string} | null>(null);
@@ -585,37 +592,52 @@ export function AddUserForm({ onSuccess }: { onSuccess: () => void }) {
       </CardContent>
     </Card>
 
-    {successData && (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-300">
-        <div className="w-full max-w-sm transform overflow-hidden rounded-2xl bg-white p-8 text-center shadow-2xl transition-all scale-in-90 animate-in zoom-in-95 duration-300">
-          <div className="mx-auto mb-6 flex h-24 w-24 items-center justify-center rounded-full bg-green-100">
-            <svg className="h-12 w-12 text-green-500 animate-[bounce_1s_ease-in-out]" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7"></path>
-            </svg>
+    <Dialog
+      open={!!successData}
+      onOpenChange={(open) => {
+        if (!open) setSuccessData(null);
+      }}
+    >
+      <DialogContent className="max-w-sm rounded-2xl p-8 text-center">
+        <DialogHeader className="items-center text-center">
+          <div className="mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-full bg-green-100">
+            <CheckCircle2 className="h-10 w-10 text-green-600" />
           </div>
-          <h3 className="mb-2 text-2xl font-bold text-slate-900">Success!</h3>
-          <p className="mb-6 text-slate-500">New employee has been created.</p>
-          <div className="mb-8 space-y-3 rounded-xl bg-slate-50 p-4 border border-slate-100">
+          <DialogTitle className="text-2xl font-bold text-slate-900">
+            Success!
+          </DialogTitle>
+          <DialogDescription className="text-slate-500">
+            New employee has been created.
+          </DialogDescription>
+        </DialogHeader>
+        {successData && (
+          <div className="my-4 space-y-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
             <div>
-              <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Name</p>
-              <p className="text-lg font-bold text-slate-900">{successData.name}</p>
+              <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
+                Name
+              </p>
+              <p className="text-lg font-bold text-slate-900">
+                {successData.name}
+              </p>
             </div>
-            <div className="pt-2 border-t border-slate-200">
-              <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Employee Code</p>
-              <p className="text-2xl font-black text-indigo-600 tracking-wider">{successData.employeeCode}</p>
+            <div className="border-t border-slate-200 pt-2">
+              <p className="text-xs font-medium tracking-wider text-slate-400 uppercase">
+                Employee Code
+              </p>
+              <p className="text-2xl font-black tracking-wider text-indigo-600">
+                {successData.employeeCode}
+              </p>
             </div>
           </div>
-          <Button
-            onClick={() => {
-              setSuccessData(null);
-            }}
-            className="w-full h-12 text-lg font-bold bg-indigo-600 hover:bg-indigo-700"
-          >
-            Continue
-          </Button>
-        </div>
-      </div>
-    )}
+        )}
+        <Button
+          onClick={() => setSuccessData(null)}
+          className="h-12 w-full bg-[#2563EB] text-base font-bold text-white hover:bg-blue-700"
+        >
+          Continue
+        </Button>
+      </DialogContent>
+    </Dialog>
     </>
   );
 }

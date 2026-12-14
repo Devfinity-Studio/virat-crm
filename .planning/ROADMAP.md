@@ -181,3 +181,17 @@ Plans:
 - [x] 69-02-PLAN.md — Prune Unused Files, Dead UI Components, Legacy Scripts & Unused/Duplicate Libraries
 - [x] 69-03-PLAN.md — Replace Snapshot Fallbacks, Remove Dead Schema/Routers & Drop Excess Neon Tables
 - [x] 69-04-PLAN.md — User-Approved Environment Variable Cleanup & Final Deploy Verification
+
+### Phase 70: Performance Optimization, Zero-Loop DB Efficiency, Skeleton Loaders and Stitch-Shadcn-Aceternity UI Refinement
+
+**Goal:** Eliminate Neon Postgres compute-hour burn and background polling loops so Neon scales to zero cleanly; slash initial & navigation latency through Redis/React Query caching, column projections, batch DB writes, and parallel queries; replace spinning/blank loading states with layout-matched ShadCN `<Skeleton>` loaders across all pages and components; and refine the entire UI using Stitch MCP (`projects/14542632693020697439`), installed ShadCN UI (`radix-ui`) components, and Aceternity UI library components—eliminating self-made modals, dropdowns, raw `<select>`/`<table>` hacks, custom switches/tabs/alerts, and conflicting `globals.css` rules.
+**Requirements**: PERF-70-01, PERF-70-02, PERF-70-03, PERF-70-04, PERF-70-05, SKEL-70-01, SKEL-70-02, UI-70-01, UI-70-02, UI-70-03, UI-70-04, UI-70-05
+**Depends on:** Phase 69
+**Plans:** 4 plans
+
+Plans:
+
+- [x] 70-01-PLAN.md — Zero-Loop DB Efficiency, Redis Caching, React Query Config & SQL Batching/Projections
+- [x] 70-02-PLAN.md — Stitch MCP Design Sync, ShadCN & Aceternity UI Installation, CSS Cleanup & Global Skeletons
+- [x] 70-03-PLAN.md — Replace Self-Made Primitives & Add Skeletons Across Shared, Auth, Dashboard, CRM, Sales & Inventory UI
+- [x] 70-04-PLAN.md — Upgrade Admin, Live Map & Reports UI, Full Regression Testing, Build & Cloudflare Deploy

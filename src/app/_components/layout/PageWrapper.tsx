@@ -3,7 +3,7 @@
 import React from "react";
 import { motion } from "framer-motion";
 import { slideUp } from "@/lib/animations";
-import { Loader2 } from "lucide-react";
+import { RoutePageSkeleton } from "@/components/ui/app-skeletons";
 
 interface PageWrapperProps {
   children: React.ReactNode;
@@ -11,6 +11,14 @@ interface PageWrapperProps {
 }
 
 export function PageWrapper({ children, isLoading }: PageWrapperProps) {
+  if (isLoading) {
+    return (
+      <div className="w-full py-2">
+        <RoutePageSkeleton />
+      </div>
+    );
+  }
+
   return (
     <motion.div
       variants={slideUp}
@@ -19,20 +27,7 @@ export function PageWrapper({ children, isLoading }: PageWrapperProps) {
       exit="exit"
       className="relative min-h-[50vh] w-full"
     >
-      {isLoading ? (
-        <div className="bg-background/50 absolute inset-0 z-50 flex items-center justify-center rounded-xl backdrop-blur-sm">
-          <Loader2 className="text-primary h-8 w-8 animate-spin" />
-        </div>
-      ) : null}
-      <div
-        className={
-          isLoading
-            ? "pointer-events-none opacity-50 transition-opacity duration-300"
-            : "transition-opacity duration-300"
-        }
-      >
-        {children}
-      </div>
+      {children}
     </motion.div>
   );
 }

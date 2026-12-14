@@ -45,11 +45,14 @@ export function DesktopSidebar({ isMobile = false }: { isMobile?: boolean }) {
     "Field & Reports": true,
     "Admin & Account": true,
   });
-  const { data: user, isLoading: userLoading } = api.users.getMe.useQuery();
+  const { data: user, isLoading: userLoading } = api.users.getMe.useQuery(
+    undefined,
+    { staleTime: 5 * 60_000 },
+  );
   const { data: rolePermissions, isLoading: permissionsLoading } =
     api.permissions.getForRole.useQuery(
       { role: user?.role ?? "Employee" },
-      { enabled: !!user?.role },
+      { enabled: !!user?.role, staleTime: 5 * 60_000 },
     );
 
   const isAdmin = user?.permissions.isAdmin;
@@ -222,20 +225,27 @@ export function DesktopSidebar({ isMobile = false }: { isMobile?: boolean }) {
   return (
     <div
       className={cn(
-        "border-border flex flex-col sticky top-0 h-screen transition-all duration-300 ease-in-out bg-green-50/40",
-        !isMobile && "hidden border-r md:flex",
+        "flex flex-col sticky top-0 h-screen transition-all duration-300 ease-in-out bg-white",
+        !isMobile && "hidden border-r border-slate-200 md:flex",
         isCollapsed ? "w-20" : "w-64"
       )}
     >
-      <div className={cn("border-border flex h-16 items-center border-b px-4", isCollapsed ? "justify-center" : "justify-between")}>
+      <div className={cn("flex h-16 items-center border-b border-slate-200 px-4", isCollapsed ? "justify-center" : "justify-between")}>
         {!isCollapsed && (
-          <h1 className="text-primary text-xl font-bold tracking-tight">
-            VBPL
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <img src="/logo-removebg-preview.png" alt="Virat Bio" className="h-7 w-7 object-contain" />
+            <div className="leading-tight">
+              <h1 className="text-sm font-extrabold tracking-tight text-slate-900">
+                Virat CRM
+              </h1>
+              <p className="text-[10px] font-semibold text-slate-400">VBPL Enterprise</p>
+            </div>
+          </div>
         )}
         <button 
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className="p-2 hover:bg-slate-200/50 rounded-lg text-slate-500 transition-colors"
+          aria-label="Toggle sidebar"
+          className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 transition-colors"
         >
           {isCollapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
         </button>
@@ -271,11 +281,11 @@ export function DesktopSidebar({ isMobile = false }: { isMobile?: boolean }) {
                       href={link.href}
                       title={isCollapsed ? link.label : undefined}
                       className={cn(
-                        "flex items-center rounded-xl py-3 transition-all duration-300",
-                        isCollapsed ? "justify-center px-2" : "px-5 space-x-3",
+                        "flex items-center rounded-xl py-2.5 transition-all duration-200",
+                        isCollapsed ? "justify-center px-2" : "px-3.5 space-x-3",
                         isActive
-                          ? "bg-primary font-semibold text-white shadow-md"
-                          : "text-slate-500 hover:bg-white/60 hover:text-slate-900",
+                          ? "bg-[#2563EB] font-semibold text-white shadow-sm shadow-blue-600/20"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
                       )}
                     >
                       <Icon

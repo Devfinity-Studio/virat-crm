@@ -20,6 +20,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DetailSkeleton } from "@/components/ui/app-skeletons";
 
 export default function CustomerDetailPage() {
   const params = useParams();
@@ -32,11 +33,7 @@ export default function CustomerDetailPage() {
   if (isLoading) {
     return (
       <DashboardLayout>
-        <div className="animate-pulse space-y-4">
-          <div className="h-8 w-1/4 rounded bg-slate-200" />
-          <div className="h-32 w-full rounded bg-slate-200" />
-          <div className="h-64 w-full rounded bg-slate-200" />
-        </div>
+        <DetailSkeleton />
       </DashboardLayout>
     );
   }

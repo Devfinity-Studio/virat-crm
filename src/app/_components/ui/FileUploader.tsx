@@ -5,6 +5,8 @@ import { Upload, X, File, CheckCircle, Loader2 } from "lucide-react";
 import { api } from "@/trpc/react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 interface FileUploaderProps {
   entityType: "sale" | "replacement";
@@ -123,12 +125,7 @@ export function FileUploader({
                 {progress}% complete
               </p>
             </div>
-            <div className="bg-muted mt-2 h-1.5 w-full max-w-xs overflow-hidden rounded-full">
-              <div
-                className="bg-primary h-full transition-all duration-300"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
+            <Progress value={progress} className="mt-2 h-2 w-full max-w-xs" />
           </>
         ) : (
           <>
@@ -148,10 +145,10 @@ export function FileUploader({
       </div>
 
       {error && (
-        <div className="bg-destructive/10 border-destructive/20 flex items-start gap-3 rounded-lg border p-3">
-          <X className="text-destructive mt-0.5 h-4 w-4" />
-          <p className="text-destructive text-xs">{error}</p>
-        </div>
+        <Alert variant="destructive">
+          <X className="h-4 w-4" />
+          <AlertDescription className="text-xs">{error}</AlertDescription>
+        </Alert>
       )}
     </div>
   );

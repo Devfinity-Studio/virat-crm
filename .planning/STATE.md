@@ -1,12 +1,12 @@
 ---
 gsd_state_version: 1.0
 milestone: v11
-current_phase: 69
-current_phase_name: Deep Clutter Cleanup, Sidebar Reclassification, Dead Page, DB, Dependency and Env Audit
-status: complete
-last_updated: "2026-12-14T11:35:00.000Z"
+current_phase: 70
+current_phase_name: Performance Optimization, Zero-Loop DB Efficiency, Skeleton Loaders and Stitch-Shadcn-Aceternity UI Refinement
+status: completed
+last_updated: "2026-12-14T21:40:00.000Z"
 last_activity: 2026-12-14
-last_activity_desc: "Executed & verified Phase 69: Deep Clutter Cleanup, Sidebar Reclassification, Dead Page, DB, Dependency and Env Audit"
+last_activity_desc: "Executed & verified Phase 70: Zero-Loop DB Efficiency, Skeleton Loaders & Stitch/ShadCN/Aceternity UI Refinement"
 state_head: e3563e770767bf4809c9390f79ec5e411a13ca47
 progress:
   completed_phases: 0
@@ -44,4 +44,5 @@ Last activity: 2026-12-07 — Executed Phase 64 (Waves 1–2) via Gravitas + GSD
 - Phase 66 added: Individual BPS Reporting Format & Admin Add BPS Entry Form (display Individual reports in exact Excel BPS/SRs format with product-by-product breakdown & ratios, and add an Admin Add BPS Entry form with live auto-calculated fields that persists to the selected month/date and updates all totals)
 - Phase 67 added: Employee Phone Number Registration & Onboarding Congratulations SMS (add phone number field on employee registration, send congratulations SMS with new E-Code, and include Google Play Store app link + login instructions when registered as Manager)
 - Phase 68 added: Live Map Pin Location & Neon Location Logs Report (show written address on pin click, right-click pin context menu for Location Logs / Route Playback, fix Location Logs IST interval slabs + lat/lng + text + print, and address 4-hour Redis-to-Neon flush interval)
-- Phase 69 added: Deep Clutter Cleanup, Sidebar Reclassification, Dead Page, DB, Dependency and Env Audit (list/remove unused & duplicated pages, clear unused UI buttons, drop unreferenced DB tables, classify & rename sidebar navigation buttons cleanly, remove unused files and unused/duplicate libraries, and list extra unused env vars for user approval)
+- Phase 69 added: Deep Clutter Cleanup, Sidebar Reclassification, Dead Page, DB, Dependency and Env Audit (list/remove unused & duplicated pages, clear unused UI buttons, drop unreferenced DB tables, classify & rename sidebar navigation buttons cleanly, remove unused files and unused/duplicate libraries, and list extra unused env vars for user approval) [COMPLETED]
+- Phase 70 added: Performance Optimization, Zero-Loop DB Efficiency, Skeleton Loaders & Stitch/ShadCN/Aceternity UI Refinement (fix Neon 24/7 active compute + `suspend_timeout_seconds: 0`, eliminate polling loops & redundant queries, configure React Query & Redis caches, batch N+1/unbounded queries & strip full user projections, replace all spinners/dummy text with ShadCN `<Skeleton>` loaders, and overhaul self-made UI components via Stitch MCP + ShadCN UI + Aceternity UI library installations)

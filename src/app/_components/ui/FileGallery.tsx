@@ -1,8 +1,10 @@
 "use client";
 
-import { File, Download, ExternalLink, Loader2 } from "lucide-react";
+import { File, Download, Loader2 } from "lucide-react";
 import { api } from "@/trpc/react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "sonner";
 import { useState } from "react";
 
 interface StorageFile {
@@ -51,7 +53,7 @@ export function FileGallery({
       document.body.removeChild(link);
     } catch (err) {
       console.error(err);
-      alert("Failed to get download URL");
+      toast.error("Failed to get download URL");
     } finally {
       setDownloading(null);
     }
@@ -59,8 +61,9 @@ export function FileGallery({
 
   if (isLoading && !initialFiles) {
     return (
-      <div className="flex items-center justify-center p-4">
-        <Loader2 className="text-primary h-5 w-5 animate-spin" />
+      <div className="grid gap-2">
+        <Skeleton className="h-11 w-full rounded-lg" />
+        <Skeleton className="h-11 w-full rounded-lg" />
       </div>
     );
   }

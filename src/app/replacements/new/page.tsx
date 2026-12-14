@@ -8,6 +8,23 @@ import { api } from "@/trpc/react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { FormSkeleton, TableSkeleton } from "@/components/ui/app-skeletons";
 import { toast } from "sonner";
 import {
   Loader2,
@@ -505,19 +522,21 @@ function ReplacementFormContent() {
                   <Label className="text-xs font-medium text-slate-600">
                     Branch <span className="text-red-500">*</span>
                   </Label>
-                  <select
-                    value={branchId}
-                    onChange={(e) => setBranchId(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    required
+                  <Select
+                    value={branchId || undefined}
+                    onValueChange={setBranchId}
                   >
-                    <option value="">Select Branch</option>
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="h-10 w-full">
+                      <SelectValue placeholder="Select Branch" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {branches.map((b) => (
+                        <SelectItem key={b.id} value={String(b.id)}>
+                          {b.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 {/* Order No with live lookup */}
@@ -746,9 +765,8 @@ function ReplacementFormContent() {
 
               <CardContent className="p-0">
                 {isFetchingSale ? (
-                  <div className="flex flex-col items-center justify-center p-8 space-y-2 text-slate-500">
-                    <Loader2 className="h-7 w-7 animate-spin text-blue-600" />
-                    <p className="text-sm font-medium">Fetching invoice products...</p>
+                  <div className="p-4">
+                    <TableSkeleton rows={4} cols={6} />
                   </div>
                 ) : invoiceItems.length === 0 ? (
                   <div className="flex flex-col items-center justify-center p-8 text-center text-slate-500 bg-slate-50/50">
@@ -762,44 +780,43 @@ function ReplacementFormContent() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left border-collapse">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold uppercase text-slate-600">
-                        <tr>
-                          <th className="p-3 w-12 text-center">Replace?</th>
-                          <th className="p-3">Product Name</th>
-                          <th className="p-3 w-28">Type</th>
-                          <th className="p-3 w-28 text-right">Invoiced Qty</th>
-                          <th className="p-3 w-36 text-center">Replacement Qty</th>
-                          <th className="p-3 w-28 text-right">Rate</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
+                    <Table>
+                      <TableHeader className="bg-slate-50">
+                        <TableRow>
+                          <TableHead className="w-16 text-center">Replace?</TableHead>
+                          <TableHead>Product Name</TableHead>
+                          <TableHead className="w-28">Type</TableHead>
+                          <TableHead className="w-28 text-right">Invoiced Qty</TableHead>
+                          <TableHead className="w-36 text-center">Replacement Qty</TableHead>
+                          <TableHead className="w-28 text-right">Rate</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
                         {invoiceItems.map((item) => (
-                          <tr
+                          <TableRow
                             key={item.id}
-                            className={`transition-colors ${
+                            className={
                               item.isSelected
                                 ? "bg-blue-50/40 hover:bg-blue-50/60"
-                                : "opacity-60 bg-white hover:bg-slate-50"
-                            }`}
+                                : "opacity-60 hover:bg-slate-50"
+                            }
                           >
-                            <td className="p-3 text-center">
-                              <input
-                                type="checkbox"
+                            <TableCell className="text-center">
+                              <Checkbox
                                 checked={item.isSelected}
-                                onChange={() => toggleItemSelection(item.id)}
-                                className="h-5 w-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                onCheckedChange={() => toggleItemSelection(item.id)}
+                                aria-label={`Select ${item.productName}`}
                               />
-                            </td>
-                            <td className="p-3">
+                            </TableCell>
+                            <TableCell>
                               <div className="font-semibold text-slate-900">
                                 {item.productName}
                               </div>
                               <div className="text-xs text-slate-500">
                                 Unit: {item.unit} {item.brand && item.brand !== "-" && `• Brand: ${item.brand}`}
                               </div>
-                            </td>
-                            <td className="p-3">
+                            </TableCell>
+                            <TableCell>
                               {item.isFree ? (
                                 <Badge className="bg-amber-100 text-amber-800 border-amber-200 text-[11px] font-medium">
                                   Free Item
@@ -809,11 +826,11 @@ function ReplacementFormContent() {
                                   Regular
                                 </Badge>
                               )}
-                            </td>
-                            <td className="p-3 text-right font-medium text-slate-700">
+                            </TableCell>
+                            <TableCell className="text-right font-medium text-slate-700 tabular-nums">
                               {item.invoicedQty} {item.unit}
-                            </td>
-                            <td className="p-3">
+                            </TableCell>
+                            <TableCell>
                               <div className="flex items-center justify-center gap-1.5">
                                 <Input
                                   type="number"
@@ -824,7 +841,7 @@ function ReplacementFormContent() {
                                   onChange={(e) =>
                                     updateItemQty(item.id, e.target.value)
                                   }
-                                  className={`h-9 w-24 text-center font-bold ${
+                                  className={`h-9 w-24 text-center font-bold tabular-nums ${
                                     item.isSelected
                                       ? "border-blue-400 bg-white text-blue-700 focus:ring-blue-500"
                                       : "bg-slate-100 text-slate-400 cursor-not-allowed"
@@ -834,14 +851,14 @@ function ReplacementFormContent() {
                                   / {item.invoicedQty}
                                 </span>
                               </div>
-                            </td>
-                            <td className="p-3 text-right text-slate-600">
+                            </TableCell>
+                            <TableCell className="text-right text-slate-600 tabular-nums">
                               ₹{item.rate}
-                            </td>
-                          </tr>
+                            </TableCell>
+                          </TableRow>
                         ))}
-                      </tbody>
-                    </table>
+                      </TableBody>
+                    </Table>
 
                     {/* Summary Bar */}
                     <div className="flex flex-col sm:flex-row items-center justify-between p-4 bg-slate-50 border-t border-slate-200 gap-3">
@@ -907,11 +924,9 @@ function ReplacementFormContent() {
                     </Button>
                   </div>
                   {villageSearchResults.length > 0 && (
-                    <select
-                      className="mt-2 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      onChange={(e) => {
-                        const selected =
-                          villageSearchResults[e.target.selectedIndex - 1];
+                    <Select
+                      onValueChange={(idxStr) => {
+                        const selected = villageSearchResults[Number(idxStr)];
                         if (selected) {
                           setVillage(selected.Name);
                           setDistrict(selected.District);
@@ -921,13 +936,17 @@ function ReplacementFormContent() {
                         }
                       }}
                     >
-                      <option value="">-- Select Village Result --</option>
-                      {villageSearchResults.map((v, i) => (
-                        <option key={i} value={v.Name}>
-                          {v.Name}, {v.District}, {v.State} ({v.Pincode})
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="mt-2 h-10 w-full">
+                        <SelectValue placeholder="-- Select Village Result --" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {villageSearchResults.map((v, i) => (
+                          <SelectItem key={i} value={String(i)}>
+                            {v.Name}, {v.District}, {v.State} ({v.Pincode})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   )}
                 </div>
 
@@ -1051,11 +1070,16 @@ function ReplacementFormContent() {
                 <div className="space-y-1 lg:col-span-2">
                   <Label className="text-xs font-medium text-slate-600">S/O, W/O, D/O</Label>
                   <div className="flex gap-2">
-                    <select className="w-20 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background">
-                      <option>S/O</option>
-                      <option>W/O</option>
-                      <option>D/O</option>
-                    </select>
+                    <Select defaultValue="S/O">
+                      <SelectTrigger className="h-10 w-24">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="S/O">S/O</SelectItem>
+                        <SelectItem value="W/O">W/O</SelectItem>
+                        <SelectItem value="D/O">D/O</SelectItem>
+                      </SelectContent>
+                    </Select>
                     <Input
                       className="flex-1"
                       value={so}
@@ -1143,8 +1167,8 @@ export default function NewReplacement() {
     <Suspense
       fallback={
         <DashboardLayout>
-          <div className="flex h-64 items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+          <div className="mx-auto max-w-5xl py-2">
+            <FormSkeleton fields={6} />
           </div>
         </DashboardLayout>
       }
