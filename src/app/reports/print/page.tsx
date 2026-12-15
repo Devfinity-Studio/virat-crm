@@ -19,16 +19,25 @@ function formatReportDate(d: string | Date): string {
 export default async function DailyReportPrintView({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; userId?: string; mode?: string }>;
+  searchParams: Promise<{
+    date?: string;
+    startDate?: string;
+    endDate?: string;
+    userId?: string;
+    mode?: string;
+  }>;
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
 
   const resolvedSearchParams = await searchParams;
   const isFilled = resolvedSearchParams.mode === "filled";
-  const dateStr =
-    resolvedSearchParams.date ??
-    new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  const todayIST = new Date().toLocaleDateString("en-CA", {
+    timeZone: "Asia/Kolkata",
+  });
+  const dateStr = resolvedSearchParams.date ?? resolvedSearchParams.startDate ?? todayIST;
+  const startDateStr = (resolvedSearchParams.startDate ?? dateStr).slice(0, 10);
+  const endDateStr = (resolvedSearchParams.endDate ?? startDateStr).slice(0, 10);
   const userId = resolvedSearchParams.userId ?? session.userId;
 
   let targetUser: any = null;
@@ -36,44 +45,63 @@ export default async function DailyReportPrintView({
   let daysReports: any[] = [];
 
   if (isFilled) {
-    const myProfile = await api.users.getMe();
-    const reports = await api.dailyReports.listScopedReports({
-      scope: "all",
-      targetId: userId,
-      limit: 100,
-    });
+    const [myProfile, reports, selectableUsers, branches] = await Promise.all([
+      api.users.getMe(),
+      api.dailyReports.listScopedReports({
+        scope: userId === session.userId ? "individual" : "all",
+        targetId: userId,
+        startDate: startDateStr,
+        endDate: endDateStr,
+        limit: 200,
+      }),
+      userId !== session.userId
+        ? api.reports.getSelectableUsers().catch(() => [])
+        : Promise.resolve([]),
+      api.inventory.getBranches().catch(() => []),
+    ]);
 
-    const targetDateString = dateStr.slice(0, 10);
-    daysReports = reports.filter(
-      (r) =>
-        new Date(r.reportDate).toLocaleDateString("en-CA", {
-          timeZone: "Asia/Kolkata",
-        }) === targetDateString,
-    );
+    daysReports = reports;
+    const matchedSelectable = selectableUsers.find((u: any) => u.id === userId);
+    const firstReportUser = daysReports[0]?.user;
 
-    targetUser = myProfile;
-    if (userId !== myProfile?.id && daysReports.length > 0) {
+    if (userId === myProfile?.id) {
+      targetUser = myProfile;
+      userBranch = branches.find((b: any) => b.id === myProfile?.branchId);
+    } else if (matchedSelectable || firstReportUser) {
       targetUser = {
-        ...myProfile,
-        firstName: daysReports[0]?.user?.firstName || "",
-        lastName: daysReports[0]?.user?.lastName || "",
-        employeeCode: daysReports[0]?.user?.employeeCode || "",
-        role: daysReports[0]?.user?.role || "",
+        firstName: matchedSelectable?.firstName ?? firstReportUser?.firstName ?? "",
+        lastName: matchedSelectable?.lastName ?? firstReportUser?.lastName ?? "",
+        employeeCode: matchedSelectable?.employeeCode ?? firstReportUser?.employeeCode ?? "",
+        role: matchedSelectable?.role ?? firstReportUser?.role ?? "",
+        branchId: matchedSelectable?.branchId ?? null,
       };
+      userBranch =
+        daysReports[0]?.branch ??
+        branches.find((b: any) => b.id === matchedSelectable?.branchId) ??
+        null;
+    } else {
+      targetUser = myProfile;
+      userBranch = branches.find((b: any) => b.id === myProfile?.branchId);
     }
-
-    const branches = await api.inventory.getBranches();
-    userBranch = branches.find((b: any) => b.id === targetUser?.branchId);
   }
 
-  // 10 visible rows
+  // At least 10 visible rows (expand if range has >10 reports)
   const visibleRows = isFilled
-    ? [...daysReports, ...Array(Math.max(0, 10 - daysReports.length)).fill(null)].slice(0, 10)
+    ? [
+        ...daysReports,
+        ...Array(Math.max(0, 10 - daysReports.length)).fill(null),
+      ]
     : Array(10).fill(null);
 
   return (
     <div className="min-h-screen bg-slate-100 p-8 print:bg-white print:p-0 flex flex-col items-center">
-      <PrintToolbar isFilled={isFilled} />
+      <PrintToolbar
+        isFilled={isFilled}
+        userId={userId}
+        date={dateStr}
+        startDate={startDateStr}
+        endDate={endDateStr}
+      />
 
       <div className="w-[210mm] min-h-[297mm] bg-white p-[10mm] shadow-lg print:shadow-none print:w-auto print:min-h-0 print:p-0">
         <style

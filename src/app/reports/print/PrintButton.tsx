@@ -3,7 +3,30 @@
 import { Printer, ArrowLeft, FileText, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 
-export function PrintToolbar({ isFilled }: { isFilled: boolean }) {
+export function PrintToolbar({
+  isFilled,
+  userId,
+  date,
+  startDate,
+  endDate,
+}: {
+  isFilled: boolean;
+  userId?: string;
+  date?: string;
+  startDate?: string;
+  endDate?: string;
+}) {
+  const buildHref = (filled: boolean) => {
+    const params = new URLSearchParams();
+    if (userId) params.set("userId", userId);
+    if (date) params.set("date", date);
+    if (startDate) params.set("startDate", startDate);
+    if (endDate) params.set("endDate", endDate);
+    if (filled) params.set("mode", "filled");
+    const qs = params.toString();
+    return qs ? `/reports/print?${qs}` : "/reports/print";
+  };
+
   return (
     <div className="print:hidden mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm max-w-[210mm] w-full">
       <div className="flex items-center gap-3">
@@ -16,7 +39,7 @@ export function PrintToolbar({ isFilled }: { isFilled: boolean }) {
         <span className="text-slate-300">|</span>
         <div className="flex items-center gap-1.5">
           <Link
-            href="/reports/print"
+            href={buildHref(false)}
             className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
               !isFilled
                 ? "bg-slate-900 text-white shadow"
@@ -26,7 +49,7 @@ export function PrintToolbar({ isFilled }: { isFilled: boolean }) {
             Blank Sheet (for Handwriting)
           </Link>
           <Link
-            href="/reports/print?mode=filled"
+            href={buildHref(true)}
             className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
               isFilled
                 ? "bg-slate-900 text-white shadow"

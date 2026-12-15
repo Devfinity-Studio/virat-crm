@@ -244,7 +244,20 @@ export function ReportList({ isManager = false, isAdmin = false }: ReportListPro
             {/* Target User Selector for Admins/Managers */}
             {(isAdmin || isManager) && selectableUsers && selectableUsers.length > 0 && (
               <div className="flex items-center gap-2">
-                <Select value={targetUserId || "all"} onValueChange={(val) => setTargetUserId(val === "all" ? "" : val)}>
+                <Select
+                  value={targetUserId || "all"}
+                  onValueChange={(val) => {
+                    const nextId = val === "all" ? "" : val;
+                    setTargetUserId(nextId);
+                    if (nextId) {
+                      setPrintEmployeeId(nextId);
+                      const u =
+                        usersForPrint?.find((x: any) => x.id === nextId) ??
+                        selectableUsers?.find((x) => x.id === nextId);
+                      if (u) setPrintEmployeeName(`${u.firstName} ${u.lastName}`);
+                    }
+                  }}
+                >
                   <SelectTrigger className="w-[220px] rounded-xl border-2 border-slate-200 bg-white font-bold shadow-sm focus:ring-0">
                     <SelectValue placeholder="All Team Members" />
                   </SelectTrigger>
@@ -316,10 +329,16 @@ export function ReportList({ isManager = false, isAdmin = false }: ReportListPro
                 ))}
               </SelectContent>
             </Select>
-            <Button 
+            <Button
               className="h-[52px] rounded-xl gap-2 font-bold shadow-[0_4px_0_0_rgba(15,23,42,1)]"
-              disabled={!printEmployeeId}
               onClick={() => {
+                if (!printEmployeeId && targetUserId) {
+                  setPrintEmployeeId(targetUserId);
+                  const u =
+                    usersForPrint?.find((x: any) => x.id === targetUserId) ??
+                    selectableUsers?.find((x) => x.id === targetUserId);
+                  if (u) setPrintEmployeeName(`${u.firstName} ${u.lastName}`);
+                }
                 setDefaultPrintDate(
                   new Date().toLocaleDateString("en-CA", {
                     timeZone: "Asia/Kolkata",
@@ -401,12 +420,17 @@ export function ReportList({ isManager = false, isAdmin = false }: ReportListPro
         )}
       </div>
 
-      <PrintReportDialog 
-        open={isPrintDialogOpen} 
+      <PrintReportDialog
+        open={isPrintDialogOpen}
         onOpenChange={setIsPrintDialogOpen}
         employeeId={printEmployeeId}
         employeeName={printEmployeeName}
         employeeData={usersForPrint?.find((x: any) => x.id === printEmployeeId) ?? me}
+        employees={isManager || isAdmin ? usersForPrint : undefined}
+        onSelectEmployee={(emp) => {
+          setPrintEmployeeId(emp.id);
+          setPrintEmployeeName(`${emp.firstName} ${emp.lastName}`.trim());
+        }}
         defaultDate={defaultPrintDate}
       />
 
