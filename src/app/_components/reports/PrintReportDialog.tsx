@@ -12,6 +12,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { api } from "@/trpc/react";
 import { Loader2, Download, Printer } from "lucide-react";
 import { toast } from "sonner";
@@ -145,12 +152,22 @@ async function captureReportCanvas(element: HTMLElement) {
   });
 }
 
+export interface PrintReportEmployeeOption {
+  id: string;
+  firstName: string;
+  lastName: string;
+  employeeCode?: string | null;
+  role?: string | null;
+}
+
 export function PrintReportDialog({
   open,
   onOpenChange,
   employeeId,
   employeeName,
   employeeData,
+  employees,
+  onSelectEmployee,
   defaultDate,
 }: {
   open: boolean;
@@ -158,11 +175,14 @@ export function PrintReportDialog({
   employeeId: string;
   employeeName: string;
   employeeData?: any;
+  employees?: PrintReportEmployeeOption[];
+  onSelectEmployee?: (emp: PrintReportEmployeeOption) => void;
   defaultDate?: string;
 }) {
   const getTodayIST = () =>
     new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
+  const [selectedEmpId, setSelectedEmpId] = useState(employeeId);
   const [startDate, setStartDate] = useState(defaultDate ?? getTodayIST());
   const [endDate, setEndDate] = useState(defaultDate ?? getTodayIST());
   const [isGenerating, setIsGenerating] = useState(false);
@@ -173,15 +193,28 @@ export function PrintReportDialog({
 
   useEffect(() => {
     if (open) {
+      setSelectedEmpId(employeeId);
       const initial = defaultDate ?? getTodayIST();
       setStartDate(initial);
       setEndDate(initial);
     }
-  }, [open, defaultDate]);
+  }, [open, defaultDate, employeeId]);
+
+  const activeEmployee =
+    employees?.find((e) => e.id === selectedEmpId) ?? employeeData;
+  const activeEmployeeId = selectedEmpId || employeeId;
+  const activeEmployeeName = activeEmployee
+    ? `${activeEmployee.firstName ?? ""} ${activeEmployee.lastName ?? ""}`.trim() ||
+      employeeName
+    : employeeName;
 
   const utils = api.useUtils();
 
   const handleGenerate = async () => {
+    if (!activeEmployeeId) {
+      toast.error("Please select an employee");
+      return;
+    }
     if (!startDate || !endDate) {
       toast.error("Please select a date range");
       return;
@@ -193,8 +226,11 @@ export function PrintReportDialog({
 
     try {
       const reports = await utils.dailyReports.listScopedReports.fetch({
-        scope: employeeId ? "individual" : "all",
-        targetId: employeeId && employeeId.length > 0 ? employeeId : undefined,
+        scope: activeEmployeeId ? "individual" : "all",
+        targetId:
+          activeEmployeeId && activeEmployeeId.length > 0
+            ? activeEmployeeId
+            : undefined,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         limit: 500,
@@ -228,7 +264,7 @@ export function PrintReportDialog({
         return;
       }
 
-      const cleanEmpName = employeeName.replace(/\s+/g, "_");
+      const cleanEmpName = (activeEmployeeName || "Employee").replace(/\s+/g, "_");
 
       if (dates.length === 1) {
         // Single day: generate and download single PDF directly!
@@ -306,11 +342,42 @@ export function PrintReportDialog({
           <DialogHeader>
             <DialogTitle>Print Daily Reports</DialogTitle>
             <DialogDescription>
-              Generate and download daily reports for {employeeName}.
+              {activeEmployeeName
+                ? `Print or download daily reports for ${activeEmployeeName}.`
+                : "Select an employee and date range to print or download daily reports."}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-4">
+            {employees && employees.length > 0 && (
+              <div className="space-y-2">
+                <Label>Employee</Label>
+                <Select
+                  value={activeEmployeeId}
+                  onValueChange={(val) => {
+                    setSelectedEmpId(val);
+                    const found = employees.find((e) => e.id === val);
+                    if (found && onSelectEmployee) {
+                      onSelectEmployee(found);
+                    }
+                  }}
+                  disabled={isGenerating}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select an employee..." />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-64">
+                    {employees.map((u) => (
+                      <SelectItem key={u.id} value={u.id}>
+                        {u.firstName} {u.lastName}
+                        {u.employeeCode ? ` (${u.employeeCode})` : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Start Date</Label>
@@ -341,14 +408,37 @@ export function PrintReportDialog({
             <div className="flex flex-col gap-2 pt-2">
               <Button
                 type="button"
+                className="w-full font-bold bg-slate-900 hover:bg-slate-800 text-white"
+                disabled={!activeEmployeeId || isGenerating}
+                onClick={() => {
+                  const s = startDate || getTodayIST();
+                  const e = endDate || s;
+                  const params = new URLSearchParams({
+                    userId: activeEmployeeId,
+                    date: s,
+                    startDate: s,
+                    endDate: e,
+                    mode: "filled",
+                  });
+                  window.open(`/reports/print?${params.toString()}`, "_blank");
+                }}
+              >
+                <Printer className="h-4 w-4 mr-2" />
+                Print Employee Report (Filled A4)
+              </Button>
+
+              <Button
+                type="button"
                 variant="outline"
                 className="w-full font-bold border-2 border-slate-200 text-slate-700 hover:bg-slate-50"
+                disabled={!activeEmployeeId || isGenerating}
                 onClick={() => {
                   const d = startDate || getTodayIST();
-                  window.open(
-                    `/reports/print?userId=${employeeId}&date=${d}`,
-                    "_blank",
-                  );
+                  const params = new URLSearchParams({
+                    userId: activeEmployeeId,
+                    date: d,
+                  });
+                  window.open(`/reports/print?${params.toString()}`, "_blank");
                 }}
               >
                 <Printer className="h-4 w-4 mr-2 text-blue-600" />
@@ -358,7 +448,7 @@ export function PrintReportDialog({
               <Button
                 className="w-full font-bold bg-blue-600 hover:bg-blue-700 text-white"
                 onClick={handleGenerate}
-                disabled={isGenerating}
+                disabled={!activeEmployeeId || isGenerating}
               >
                 {isGenerating ? (
                   <Loader2 className="h-4 w-4 animate-spin mr-2" />
@@ -397,9 +487,10 @@ export function PrintReportDialog({
                 key={dateStr}
                 dateStr={dateStr}
                 user={
+                  activeEmployee ??
                   employeeData ?? {
-                    firstName: employeeName.split(" ")[0],
-                    lastName: employeeName.split(" ")[1],
+                    firstName: activeEmployeeName.split(" ")[0],
+                    lastName: activeEmployeeName.split(" ")[1],
                   }
                 }
                 branchName={employeeData?.branch?.name ?? ""}
