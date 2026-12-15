@@ -5,6 +5,7 @@ import { FeatureGate } from "@/app/_components/auth/FeatureGate";
 import { ReportForm } from "@/app/_components/reports/ReportForm";
 import { ReportList } from "@/app/_components/reports/ReportList";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 import { api } from "@/trpc/react";
 import { FileText, Plus, List, Printer } from "lucide-react";
 import Link from "next/link";
@@ -53,7 +54,7 @@ export default function ReportsPage() {
             onValueChange={setActiveTab}
             className="w-full"
           >
-            <div className="mb-6 flex items-center justify-between">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
               <TabsList className="rounded-xl border border-slate-200 bg-slate-100/80 p-1">
                 <TabsTrigger
                   value="list"
@@ -70,6 +71,17 @@ export default function ReportsPage() {
                   Submit Report
                 </TabsTrigger>
               </TabsList>
+
+              <Button asChild className="rounded-xl gap-2 font-semibold">
+                <Link
+                  href="/reports/print?mode=filled"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Printer className="h-4 w-4" />
+                  Print Report
+                </Link>
+              </Button>
             </div>
 
             <TabsContent value="list" className="mt-0 outline-none">
